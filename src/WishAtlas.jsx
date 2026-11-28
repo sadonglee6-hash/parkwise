@@ -17,6 +17,7 @@ import {
   Sparkles,
   Orbit,
   UsersRound,
+  ExternalLink,
 } from "lucide-react";
 import { Modal, SourceLink } from "./ui.jsx";
 import {
@@ -27,9 +28,51 @@ import {
   recommendations,
   visibleAttractions,
 } from "./interests.js";
+import { attractionPhotos, localPhoto } from "./attractionPhotos.js";
 const icons = [Orbit, Clapperboard, Sparkles, Camera, UsersRound, Compass];
 const priorityLabels = ["不感兴趣", "有时间就玩", "非玩不可"];
 const zones = [...new Set(atlas.map((r) => r.zone))];
+function AttractionCover({ ride, rec }) {
+  const photo = attractionPhotos[ride.id];
+  const preferred = localPhoto(ride.id);
+  const [failed, setFailed] = useState("");
+  const photoShown = Boolean(preferred && failed !== preferred);
+  const src = photoShown ? preferred : "./atlas/" + ride.art + ".webp";
+  return (
+    <>
+      <div className={"atlas-cover " + (photoShown ? "real-cover" : "illustrated-cover")}>
+        <img
+          src={src}
+          alt={photoShown ? photo.subject : ride.name + "氛围插画（非实景）"}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => { if (photoShown) setFailed(preferred); }}
+        />
+        <span className="atlas-zone">{ride.zone}</span>
+        <span className="atlas-visual-kind">{photoShown ? photo.kind : "氛围插画"}</span>
+        {rec && <small>{rec.tier}</small>}
+      </div>
+      {photo && (
+        <div className="atlas-photo-credit">
+          {photoShown ? (
+            <span>
+              <a href={photo.source} target="_blank" rel="noreferrer">{photo.photographer}</a>
+              {" · "}
+              <a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a>
+              {" · 等比缩放展示"}
+            </span>
+          ) : (
+            <span>{preferred && failed === preferred ? "照片未能加载，保留插画" : "氛围插画 · 非实景"}</span>
+          )}
+          <a className="atlas-photo-link" href={photo.source} target="_blank" rel="noreferrer" aria-label={"查看" + ride.name + "的" + photo.kind + "及署名"}>
+            {photo.kind === "景区实景" ? "查看景区实景" : photo.kind === "项目入口实景" ? "查看入口实景" : "查看实景照片"} <ExternalLink size={13} />
+          </a>
+        </div>
+      )}
+    </>
+  );
+}
 export default function WishAtlas({ p, update, back, next }) {
   const chosen = p.interests || [],
     priorities = p.priorities || {};
@@ -229,6 +272,13 @@ export default function WishAtlas({ p, update, back, next }) {
           </select>
         </label>
       </div>
+      <div className="photo-mode">
+        <div>
+          <strong><Camera size={16} /> 实景照片图鉴</strong>
+          <p>每个项目均附真实照片来源。已导入的实景照片优先显示；未导入时保留原创插画。项目、入口与景区实景分别标注。</p>
+        </div>
+        <span className="photo-mode-label">实景资料 · 可追溯</span>
+      </div>
       {replacing && (
         <p className="notice">
           正在替换「{atlas.find((r) => r.id === replacing)?.name}
@@ -255,15 +305,7 @@ export default function WishAtlas({ p, update, back, next }) {
                 key={r.id}
                 className={"atlas-card " + (selection > 0 ? "in-list" : "")}
               >
-                <div className="atlas-cover">
-                  <img
-                    src={"./atlas/" + r.art + ".webp"}
-                    alt=""
-                    loading="lazy"
-                  />
-                  <span>{r.zone}</span>
-                  {rec && <small>{rec.tier}</small>}
-                </div>
+                <AttractionCover ride={r} rec={rec} />
                 <div className="atlas-copy">
                   <div className="atlas-type">
                     {r.type} <i /> {venueLabels[r.venue]}
