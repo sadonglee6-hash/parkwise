@@ -1,5 +1,8 @@
 import { bundleGroups, fullExpressIds } from "./catalog.js";
 
+import { dateIssue, useWindows } from "./ticketDates.js";
+
+export { appliesOn } from "./ticketDates.js";
 export const guestTypes = {
   adult: "成人",
   child: "儿童",
@@ -41,6 +44,7 @@ export function defaultPlan() {
     budget: 900,
     preference: 1,
     priorities: {},
+    interests: [],
   };
 }
 export function blankQuote() {
@@ -48,11 +52,20 @@ export function blankQuote() {
     id: crypto.randomUUID(),
     name: "",
     price: "",
-    channel: "其他渠道",
+    channel: "",
     entry: "unknown",
     template: "custom",
     dateRule: "unknown",
-    audience: "all",
+    audience: "unknown",
+    usePattern: "unknown",
+    firstVisit: "",
+    reserveFrom: "",
+    reserveTo: "",
+    reserveScope: "unknown",
+    saleFrom: "",
+    saleTo: "",
+    approvalVersion: 2,
+    tripApproval: "",
     people: 1,
     duration: 1,
     composition: null,
@@ -170,6 +183,7 @@ export const productTemplates = {
   single: "单项优速通",
   bundle3: "门票＋3项优速通",
   bundle5: "门票＋5项优速通",
+  full14: "14 项优速通（核对项目清单）",
   express: "其他优速通产品",
   custom: "自定义套餐",
 };
@@ -180,9 +194,21 @@ export function applyTemplate(q, template) {
     ...q,
     template,
     confirmed: false,
-    entry: ["single", "express"].includes(template) ? "no" : "yes",
-    duration: template === "multi" ? Math.max(2, q.duration || 1) : 1,
-    fixed: template === "single" && q.fixed.length === 1 ? [...q.fixed] : [],
+    entry:
+      template === "full14" && q.entry === "yes"
+        ? "yes"
+        : ["single", "express", "full14"].includes(template)
+          ? "no"
+          : "yes",
+    duration: template === "multi" ? (q.duration > 1 ? +q.duration : "") : 1,
+    usePattern:
+      template === "multi" ? q.usePattern || "unknown" : "consecutive",
+    fixed:
+      template === "full14"
+        ? [...fullExpressIds]
+        : template === "single" && q.fixed.length === 1
+          ? [...q.fixed]
+          : [],
     groups: combined
       ? [
           { ids: [...bundleGroups.popular], limit: 2 },
@@ -195,6 +221,7 @@ export function applyTemplate(q, template) {
   };
 }
 export function ruleProblem(q) {
+  if (q.template === "unknown") return "商品模板待确认";
   if (q.entry !== "yes" && q.entry !== "no") return "入园权益待确认";
   if (
     !Number.isInteger(+q.people) ||
@@ -204,15 +231,14 @@ export function ruleProblem(q) {
     +q.duration > 3
   )
     return "每份人数或使用天数待确认";
+  const dates = dateIssue(q);
+  if (dates) return dates;
   if (
-    q.dateRule === "unknown" ||
-    (q.dateRule === "after" && !q.from) ||
-    (q.dateRule === "before" && !q.to) ||
-    (q.dateRule === "single" && (!q.from || q.from !== q.to)) ||
-    (q.dateRule === "range" && (!q.from || !q.to))
+    !q.composition &&
+    q.audience !== "all" &&
+    !Object.hasOwn(guestTypes, q.audience)
   )
-    return "适用日期待确认";
-  if (q.from && q.to && q.from > q.to) return "日期区间无效";
+    return "适用票种待确认";
   if (
     q.composition &&
     (Object.values(q.composition).some((n) => !Number.isInteger(n) || n < 0) ||
@@ -246,14 +272,6 @@ export function eligibleGuest(q, type) {
     (type === "student" && q.audience === "adult")
   );
 }
-export function appliesOn(q, date) {
-  if ((q.from && date < q.from) || (q.to && date > q.to)) return false;
-  const day = new Date(date + "T12:00:00Z").getUTCDay();
-  return (
-    q.calendar === "any" ||
-    (q.calendar === "weekday" ? day > 0 && day < 6 : day === 0 || day === 6)
-  );
-}
 export function contextKey(plan) {
   return JSON.stringify([
     plan.date,
@@ -264,11 +282,58 @@ export function contextKey(plan) {
     plan.resident,
   ]);
 }
-export function assessQuote(q, plan) {
+export function tripReviewKey(plan) {
+  return JSON.stringify([plan.tripId || "existing", contextKey(plan)]);
+}
+// V1/V2 stored the trip key directly on special offers. Leave those records
+// readable while treating a newly started trip as a different party.
+export function manualConditions(q) {
+  if (q.approvalVersion !== 2 && q.contextKey)
+    return [q.eligibility || "商品附加资格", q.reservation].filter(Boolean);
+  if (q.approvalVersion !== 2 && (q.demo || q.eligibility === "演算示例"))
+    return [];
+  const lines = q.priceCondition ? [q.priceCondition] : [];
+  if (
+    q.eligibility?.trim() &&
+    !/^(无|不限|无特殊限制|无需额外资格)[。.]?$/.test(q.eligibility.trim())
+  )
+    lines.push(q.eligibility);
+  if (
+    q.reservation?.trim() &&
+    !/^(?:预约(?:要求|规则)?[：:]?)?(?:无|免预约|无需(?:另行|额外|提前)?预约|不(?:需要?|用)预约)[。.]?$/.test(
+      q.reservation.replace(/\s/g, ""),
+    )
+  )
+    lines.push(q.reservation);
+  if (
+    (q.reserveFrom || q.reserveTo || q.usePattern === "twoInSeven") &&
+    !lines.includes(q.reservation)
+  )
+    lines.push("请核对本次入园日的可预约名额");
+  return lines;
+}
+export function approvalScope(q) {
+  return JSON.stringify([
+    manualConditions(q),
+    q.audience,
+    +q.people,
+    q.composition || null,
+    Boolean(q.resident),
+    q.calendar,
+    q.duration,
+    q.usePattern || "",
+    q.from,
+    q.to,
+    q.firstVisit || "",
+    q.reserveFrom || "",
+    q.reserveTo || "",
+    q.reserveScope || "",
+  ]);
+}
+export const needsApproval = "本次行程的特殊条件待核实";
+export function assessQuote(q, plan, asOf = localDay()) {
   if (!plan.date || !Number.isFinite(Date.parse(plan.date)))
     return "请填写出行日期";
-  if (q.contextKey && q.contextKey !== contextKey(plan))
-    return "行程已变，优惠资格需重核";
   if (
     q.composition &&
     Object.entries(q.composition).some(
@@ -292,14 +357,26 @@ export function assessQuote(q, plan) {
   const dates = Array.from({ length: plan.days }, (_, i) =>
     dayAfter(plan.date, i),
   );
-  if (
-    !dates.some(
-      (_, i) =>
-        i + q.duration <= dates.length &&
-        dates.slice(i, i + q.duration).every((d) => appliesOn(q, d)),
+  if (!useWindows(q, dates).length) {
+    if (
+      (q.reserveFrom || q.reserveTo) &&
+      useWindows({ ...q, reserveFrom: "", reserveTo: "" }, dates).length
     )
-  )
+      return "可预约入园日期范围不符";
+    if (q.firstVisit && useWindows({ ...q, firstVisit: "" }, dates).length)
+      return "首次入园日期不符";
     return "日期不符";
+  }
+  if (q.saleFrom && q.saleFrom > asOf) return "尚未进入商品销售期";
+  if (q.saleTo && q.saleTo < asOf) return "报价的销售期已结束";
+  if (manualConditions(q).length) {
+    const legacyApproved =
+      q.approvalVersion !== 2 &&
+      !plan.tripId &&
+      q.contextKey === contextKey(plan);
+    if (!legacyApproved && q.tripApproval !== tripReviewKey(plan))
+      return needsApproval;
+  }
   return "可参与计算";
 }
 export function annualCost(visits, ticket, price) {

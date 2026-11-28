@@ -1,3 +1,4 @@
+import { checkV21 } from "./browser-v21.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -56,7 +57,10 @@ const link = (name, scope = page) =>
 const dialog = page.getByRole("dialog");
 async function reset() {
   await visit("home");
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
   await page.reload();
 }
 async function fixture(name, lines) {
@@ -88,6 +92,7 @@ async function verifyQuote(name, type, people, date, project) {
   if (type === "single")
     await dialog.getByLabel("单项优速通项目").selectOption(project);
   await dialog.getByLabel("每份适用人数").fill(String(people));
+  await dialog.getByLabel("适用票种", { exact: true }).selectOption("adult");
   await dialog
     .getByLabel("适用日期", { exact: true })
     .selectOption(date ? "single" : "any");
@@ -114,7 +119,7 @@ try {
       .getAttribute("aria-pressed"),
     "false",
   );
-  await page.getByRole("button", { name: /我还不了解环球的项目/ }).click();
+  await page.getByRole("button", { name: /暂时跳过心愿选择/ }).click();
   await btn("生成购票方案").click();
   await page.locator(".result-detail").waitFor();
   assert.equal(await page.locator(".result-ticket").count(), 1);
@@ -247,42 +252,66 @@ try {
     "two personal screenshots, candidate selection, exact admission gaps and trip reconfirmation",
   );
   await visit("scan");
-  await btn("没有购票截图？试试示例。").click();
-  for (const [title, type, value] of [
-    ["普通一日门票示例", "day", 468],
-    ["门票＋3项优速通示例", "bundle3", 798],
-  ]) {
-    await btn(title).click();
-    const review = btn("核对并导入").last();
-    await review.waitFor({ timeout: 110000 });
-    await review.click();
-    await dialog.locator(".source-banner.trial").waitFor();
-    assert.equal(
-      +(await dialog
-        .getByLabel("每份实际支付价格（元）", { exact: false })
-        .inputValue()),
-      value,
-    );
-    await verifyQuote(title, type, 1, null);
-    if (type === "bundle3") {
-      await dialog.getByText(/热门组 3 选 2/).waitFor();
-      await dialog.getByText(/精彩组 6 选 1/).waitFor();
-    }
-    await btn("确认并导入演示试算", dialog).click();
-  }
-  await link("查看演示试算").click();
+  const beforeDemo = await page.evaluate(() =>
+    ["plan", "quotes", "step", "demo"].map((k) =>
+      localStorage.getItem("pw.v1." + k),
+    ),
+  );
+  await btn("没有截图？一键体验智能识票。").click();
+  const tSample = Date.now();
+  await btn("一键体验两种套餐对比").click();
+  await page
+    .getByRole("button", { name: "确认示例并生成购票方案" })
+    .waitFor({ timeout: 110000 });
+  assert.equal(await page.locator(".sample-facts").count(), 2);
+  const recognized = await page.locator(".sample-facts").allInnerTexts();
+  assert.match(recognized[0], /468/);
+  assert.match(recognized[1], /798/);
+  assert.match(recognized[1], /3选2/);
+  await btn("核对并导入").last().click();
+  assert.equal(await dialog.getByLabel("套餐类型").inputValue(), "bundle3");
+  assert.equal(
+    await dialog.getByLabel("适用票种", { exact: true }).inputValue(),
+    "adult",
+  );
+  await dialog.getByText(/热门组 3 选 2/).waitFor();
+  await btn("取消", dialog).click();
+  await btn("确认示例并生成购票方案").click();
   await page.locator(".result-detail").waitFor();
   await page.locator(".source-banner.trial").waitFor();
-  assert.match(
-    await page.locator(".line-items").innerText(),
-    /普通一日门票示例/,
+  const prices = await page.locator(".result-ticket strong").allTextContents();
+  assert.deepEqual(prices, ["¥468", "¥798"]);
+  await page.screenshot({ path: path.join(work, "sample-plans.png") });
+  note(
+    "two-screenshot OCR to demo calculation in " +
+      ((Date.now() - tSample) / 1000).toFixed(1) +
+      " seconds on this browser",
   );
-  await page.getByRole("button", { name: /精准比价 仅使用个人报价/ }).click();
-  await page.locator(".quote-health").waitFor();
-  assert.equal(
-    await page.locator(".quote-health").getByText("普通一日门票示例").count(),
-    0,
+  await btn("退出示例，返回我的规划").click();
+  assert.deepEqual(
+    await page.evaluate(() =>
+      ["plan", "quotes", "step", "demo"].map((k) =>
+        localStorage.getItem("pw.v1." + k),
+      ),
+    ),
+    beforeDemo,
   );
+  for (const [example, expected] of [
+    ["普通一日门票示例", "¥468"],
+    ["门票＋3项优速通示例", "¥798"],
+  ]) {
+    await visit("scan");
+    await btn("没有截图？一键体验智能识票。").click();
+    await btn(example).click();
+    await btn("确认示例并生成购票方案").click({ timeout: 110000 });
+    await page.locator(".result-detail").waitFor();
+    assert.equal(await page.locator(".result-ticket").count(), 1);
+    assert.equal(
+      await page.locator(".result-ticket strong").first().textContent(),
+      expected,
+    );
+    await btn("退出示例，返回我的规划").click();
+  }
   await visit("compare");
   assert.equal(await page.locator(".quote-card").count(), 2);
   await page
@@ -333,6 +362,7 @@ try {
   await dialog.getByLabel("商品名称").fill("待补日期的渠道票");
   await dialog.getByLabel("每份实际支付价格（元）").fill("99");
   await dialog.getByLabel("套餐类型").selectOption("day");
+  await dialog.getByLabel("适用票种", { exact: true }).selectOption("all");
   await btn("保存为待核实报价", dialog).click();
   const card = page
     .locator(".quote-card")
@@ -383,6 +413,19 @@ try {
   note(
     "manual price entry, pending quote excluded until confirmed, V1 stored trip, quotes and snapshot",
   );
+  await checkV21({
+    page,
+    work,
+    btn,
+    link,
+    dialog,
+    reset,
+    visit,
+    fixture,
+    reviewUploaded,
+    fits,
+    note,
+  });
   for (const width of [360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     for (const route of ["home", "smart", "annual", "compare", "scan"]) {

@@ -1,3 +1,4 @@
+import { needsApproval } from "./data.js";
 import React from "react";
 import { ArrowRight, Camera, Plus } from "lucide-react";
 import { diagnose } from "./diagnosis.js";
@@ -42,27 +43,35 @@ export default function QuoteStatus({
   failed = false,
   setDemo,
   onAdd,
+  onReview,
 }) {
   const d = diagnose(plan, quotes, confirmedTrip),
     needsEntry =
       d.onlyExpress || !quotes.length || (confirmedTrip && !d.entryCount);
+  const pending = d.excluded.filter((x) => x.status === needsApproval);
+  const pendingEntry =
+    !d.entryCount && pending.some((x) => x.q.entry === "yes");
   return (
     <section className="panel quote-health">
       <h2>
-        {needsEntry
-          ? "还差一份有效入园门票报价"
-          : failed
-            ? "这些报价还拼不齐本次行程"
-            : "报价完整度"}
+        {pendingEntry
+          ? "已有门票，待核对本次适用条件"
+          : needsEntry
+            ? "还差一份有效入园门票报价"
+            : failed
+              ? "这些报价还拼不齐本次行程"
+              : "报价完整度"}
       </h2>
       <p>
-        {d.onlyExpress
-          ? "目前录入的是优速通。优速通不能单独作为入园凭证，请补充门票或含门票的套餐。"
-          : !quotes.length
-            ? "先录入一份门票或含门票的套餐，就可以开始比较入园成本。"
-            : failed && !d.missing.length
-              ? "现有门票的每份人数、同行构成或连续天数无法组合成全员逐日入园。可补充适合余下游客或日期的门票。"
-              : "全员各入园日都需要门票。优速通类报价可按心愿选填。"}
+        {pendingEntry
+          ? "门票的商品信息已保存。核实这次出行的特殊条件后，会立即重新组合报价。"
+          : d.onlyExpress
+            ? "目前录入的是优速通。优速通不能单独作为入园凭证，请补充门票或含门票的套餐。"
+            : !quotes.length
+              ? "先录入一份门票或含门票的套餐，就可以开始比较入园成本。"
+              : failed && !d.missing.length
+                ? "现有门票的每份人数、同行构成或连续天数无法组合成全员逐日入园。可补充适合余下游客或日期的门票。"
+                : "全员各入园日都需要门票。优速通类报价可按心愿选填。"}
       </p>
       {!confirmedTrip && (
         <p className="muted">确认行程后，会按实际入园日和同行人检查适用性。</p>
@@ -94,6 +103,19 @@ export default function QuoteStatus({
           </div>
         ))}
       </dl>
+      {pending.length > 0 && onReview && (
+        <div className="health-actions">
+          {pending.map(({ q }) => (
+            <button
+              className="btn secondary"
+              key={q.id}
+              onClick={() => onReview(q.id)}
+            >
+              核对本次适用条件 · {q.name}
+            </button>
+          ))}
+        </div>
+      )}
       {d.excluded.length > 0 && (
         <details className="exclusions" open={failed || undefined}>
           <summary>未纳入推荐的报价（{d.excluded.length}）</summary>
@@ -106,7 +128,7 @@ export default function QuoteStatus({
           </ul>
         </details>
       )}
-      {(needsEntry || failed || d.missing.length > 0) && (
+      {!pendingEntry && (needsEntry || failed || d.missing.length > 0) && (
         <div className="health-actions">
           <LinkBtn to="scan" className="primary">
             <Camera size={16} />

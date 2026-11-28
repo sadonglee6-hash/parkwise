@@ -40,7 +40,14 @@ export async function downloadCard(snapshot) {
       25,
       true,
     );
-    paragraph(l.date + " · " + l.channel + " · " + l.guests.join("、"), 22);
+    paragraph(
+      (l.visitDates?.join("、") || l.date) +
+        " · " +
+        (l.channel || "渠道待补充") +
+        " · " +
+        l.guests.join("、"),
+      22,
+    );
     for (const a of l.selections || [])
       paragraph(
         a.guest +

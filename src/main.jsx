@@ -17,10 +17,22 @@ import Annual from "./Annual.jsx";
 import Compare from "./Compare.jsx";
 import Scan from "./Scan.jsx";
 import { Brand, useLocal, Modal, SourceLink, go } from "./ui.jsx";
-import { defaultPlan, money, activeQuotes } from "./data.js";
+import { sampleTrip } from "./sampleTrip.js";
+import {
+  defaultPlan,
+  money,
+  activeQuotes,
+  countGuests,
+  tripReviewKey,
+  manualConditions,
+  assessQuote,
+  tripConfirmed,
+  needsApproval,
+} from "./data.js";
 import { sources } from "./catalog.js";
 import { downloadCard } from "./share.js";
 import "./style.css";
+import "./atlas.css";
 const nav = [
   ["home", "首页", House],
   ["smart", "智能购票", Ticket],
@@ -41,10 +53,68 @@ function App() {
     [owned, setOwned] = useLocal("quotes", []),
     [demo, setDemo] = useLocal("demo", true),
     [saved, setSaved] = useLocal("saved", []),
-    [examples, setExamples] = useLocal("ocr-examples", []);
+    [examples, setExamples] = useLocal("ocr-examples", []),
+    [session, setSession] = useLocal("ocr-session", null, "sessionStorage"),
+    [review, setReview] = useState(null);
+  const previousPage = React.useRef(readRoute());
+  const canResume =
+    step > 0 ||
+    !!plan.confirmedTrip ||
+    !!Object.keys(plan.priorities || {}).length ||
+    !!plan.tripId;
+  const training =
+    Boolean(session) && ["smart", "compare", "scan"].includes(page);
+  useEffect(() => {
+    if (session && !training) setSession(null);
+  }, [page, training]);
+  function startTraining(reset = false) {
+    setSession((old) =>
+      old && !reset
+        ? old
+        : {
+            plan: sampleTrip(),
+            quotes: [],
+            step: 4,
+            returnPage:
+              old?.returnPage ||
+              (previousPage.current === "compare"
+                ? "compare"
+                : canResume
+                  ? "smart"
+                  : "scan"),
+          },
+    );
+  }
+  function exitTraining() {
+    const destination = session?.returnPage || "scan";
+    setSession(null);
+    go(destination);
+  }
+  function beginPlan(e) {
+    if (canResume) {
+      e.preventDefault();
+      setModal("planning");
+      return;
+    }
+    setStep(0);
+    setDemo(true);
+  }
+  function newPlan() {
+    setPlan({ ...defaultPlan(), tripId: crypto.randomUUID() });
+    setStep(0);
+    setDemo(true);
+    setSession(null);
+    setModal("");
+    go("smart");
+  }
   useEffect(() => {
     const f = () => {
-      setPage(readRoute());
+      const dest = readRoute();
+      setPage((old) => {
+        if (old !== dest) previousPage.current = old;
+        return dest;
+      });
+      if (!["smart", "compare", "scan"].includes(dest)) setSession(null);
       setModal("");
       window.scrollTo(0, 0);
     };
@@ -61,34 +131,84 @@ function App() {
     const t = setTimeout(() => setToast(""), 3200);
     return () => clearTimeout(t);
   }, [toast]);
+  function setSampleField(key, value) {
+    setSession((old) =>
+      old
+        ? {
+            ...old,
+            [key]: typeof value === "function" ? value(old[key]) : value,
+          }
+        : old,
+    );
+  }
+  function confirmSamples(items, toResult = false) {
+    setSession((old) => {
+      const current = old || {
+        plan: sampleTrip(),
+        quotes: [],
+        step: 4,
+        returnPage: canResume ? "smart" : "scan",
+      };
+      const ids = new Set(items.map((q) => q.id));
+      return {
+        ...current,
+        quotes: [
+          ...current.quotes.filter((q) => !ids.has(q.id)),
+          ...items.map((q) => ({ ...q, demo: true, origin: "example" })),
+        ],
+        step: toResult ? 4 : current.step,
+      };
+    });
+    if (toResult) go("smart");
+  }
   const addQuote = (q) => {
-    const isExample = q.demo === true || q.origin === "example";
-    const save = isExample ? setExamples : setOwned;
-    save((prev) => [
+    if (q.demo || q.origin === "example") {
+      if (training || page === "scan") {
+        confirmSamples([q]);
+        return;
+      }
+      setExamples((old) => [...old.filter((x) => x.id !== q.id), q]);
+      return;
+    }
+    setSession(null);
+    setOwned((prev) => [
       ...prev.filter((old) => old.id !== q.id),
-      { ...q, demo: isExample },
+      { ...q, demo: false },
     ]);
-    setDemo(isExample);
+    setDemo(false);
   };
+  const activePlan = training ? session.plan : plan,
+    activeDemo = training || demo;
   const quotes = React.useMemo(
-    () => activeQuotes(owned, demo, examples),
-    [owned, demo, examples],
+    () => (training ? session.quotes : activeQuotes(owned, demo, examples)),
+    [training, session, owned, demo, examples],
   );
   const shared = {
-    plan,
-    setPlan,
+    plan: activePlan,
+    setPlan: training ? (v) => setSampleField("plan", v) : setPlan,
     quotes,
     owned,
     setOwned,
-    examples,
-    setExamples,
-    demo,
-    setDemo,
+    setExamples: training ? (v) => setSampleField("quotes", v) : setExamples,
+    demo: activeDemo,
+    setDemo: (value) => {
+      if (training && !value) setSession(null);
+      if (!training || !value) setDemo(value);
+    },
+    training,
+    startTraining,
+    confirmSamples,
+    exitTraining,
     addQuote,
-    step,
-    setStep,
+    step: training ? session.step : step,
+    setStep: training ? (v) => setSampleField("step", v) : setStep,
+    onReview: (id) => {
+      setReview(id);
+      setModal("review");
+    },
     notify: setToast,
   };
+  const offer = owned.find((q) => q.id === review);
   return (
     <>
       <header className="header">
@@ -118,18 +238,30 @@ function App() {
           </button>
         </div>
       </header>
+      {training && (
+        <aside className="sandbox-note container">
+          <div>
+            <strong>示例体验 · 独立演示行程</strong>
+            <span>
+              {activePlan.date} · {countGuests(activePlan)} 人 · 人均预算{" "}
+              {money(activePlan.budget)}
+            </span>
+          </div>
+          <button className="btn secondary small" onClick={exitTraining}>
+            退出示例，返回我的规划
+          </button>
+        </aside>
+      )}
       {page === "home" ? (
         <Home
-          begin={() => {
-            setStep(0);
-            setDemo(true);
-          }}
+          begin={beginPlan}
           compare={() => setDemo(false)}
           savedCount={saved.length}
           openSaved={() => setModal("saved")}
         />
       ) : page === "smart" ? (
         <Wizard
+          key={training ? "example" : plan.tripId || "personal"}
           {...shared}
           onSave={(snap) => {
             setSaved((prev) => [snap, ...prev]);
@@ -139,7 +271,7 @@ function App() {
       ) : page === "annual" ? (
         <Annual plan={plan} setPlan={setPlan} />
       ) : page === "compare" ? (
-        <Compare {...shared} />
+        <Compare key={training ? "example" : "personal"} {...shared} />
       ) : (
         <Scan {...shared} />
       )}
@@ -163,10 +295,77 @@ function App() {
           </a>
         ))}
       </div>
+      {modal === "planning" && (
+        <Modal title="继续上一次规划？" onClose={() => setModal("")}>
+          <p>
+            {plan.date} · {countGuests(plan)} 人 ·{" "}
+            {plan.wishSkipped
+              ? 0
+              : Object.values(plan.priorities || {}).filter((n) => n > 0)
+                  .length}{" "}
+            项心愿。新规划从空白心愿开始，已录入的报价和保存的方案可以继续使用。
+          </p>
+          <div className="form-actions">
+            <button className="btn secondary" onClick={newPlan}>
+              开始新的规划
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                setModal("");
+                go("smart");
+              }}
+            >
+              继续上一次规划
+            </button>
+          </div>
+        </Modal>
+      )}
+      {modal === "review" && offer && (
+        <Modal title="核对本次行程的适用条件" onClose={() => setModal("")}>
+          <h3>{offer.name}</h3>
+          <p>
+            商品信息已确认 · 每份 {money(offer.price)}。本次行程为 {plan.date}{" "}
+            起 {plan.days} 天，共 {countGuests(plan)} 人。
+          </p>
+          <ul>
+            {manualConditions(offer).map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+          </ul>
+          <p>请逐一核对本次同行人的资格、预约名额和商品限制。</p>
+          <div className="form-actions">
+            <button className="btn secondary" onClick={() => setModal("")}>
+              暂不确认
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                if (
+                  tripConfirmed(plan) &&
+                  assessQuote(offer, plan) === needsApproval
+                ) {
+                  setOwned((old) =>
+                    old.map((q) =>
+                      q.id === offer.id
+                        ? { ...q, tripApproval: tripReviewKey(plan) }
+                        : q,
+                    ),
+                  );
+                  setToast("本次适用条件已确认");
+                }
+                setModal("");
+              }}
+            >
+              确认本次行程满足条件
+            </button>
+          </div>
+        </Modal>
+      )}
       {modal === "about" && (
         <Modal title="数据与说明" onClose={() => setModal("")}>
           <p>
-            ParkWise 2.0
+            ParkWise 2.1
             是独立的非官方购票决策工具。项目资料参考北京环球度假区公开说明。演示报价用于试算，实际支付金额、可用日期和权益由购买页确认。
           </p>
           <h3>官方资料</h3>
@@ -179,7 +378,7 @@ function App() {
           </div>
           <h3>你的数据</h3>
           <p>
-            行程、报价草稿及已保存的方案保存在当前浏览器。截图和识别原文仅在本次识别期间使用，识别在设备上完成。
+            个人行程、报价和已保存的方案保存在当前浏览器。示例行程使用单独的标签页会话，退出后返回个人规划。截图和识别原文仅在本次识别期间使用，识别在设备上完成。
           </p>
         </Modal>
       )}

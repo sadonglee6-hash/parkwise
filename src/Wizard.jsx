@@ -6,7 +6,6 @@ import {
   Check,
   ArrowLeft,
   ArrowRight,
-  Compass,
   Wallet,
   Scale,
   Sparkles,
@@ -14,7 +13,6 @@ import {
   Download,
   RotateCcw,
   ChevronRight,
-  Zap,
   ShieldCheck,
 } from "lucide-react";
 import {
@@ -27,10 +25,12 @@ import {
   tripValid,
 } from "./ui.jsx";
 import { rideName } from "./Compare.jsx";
+import WishAtlas from "./WishAtlas.jsx";
+import { planInterestReason } from "./interests.js";
 import TicketGuide from "./TicketGuide.jsx";
 import QuoteStatus, { ModeSwitch, SourceNotice } from "./QuoteStatus.jsx";
 import { groupResults } from "./diagnosis.js";
-import { rides, guestGuidance } from "./catalog.js";
+import { guestGuidance } from "./catalog.js";
 import {
   modes,
   preferences,
@@ -67,7 +67,7 @@ function TripForm({ p, update, next, returnToResult }) {
           <input
             type="date"
             required
-            min={localDay()}
+            min={p.examplePlan ? undefined : localDay()}
             value={p.date}
             onChange={(e) => update({ date: e.target.value })}
           />
@@ -166,114 +166,6 @@ function TripForm({ p, update, next, returnToResult }) {
     </form>
   );
 }
-function WishList({ p, update, next, back }) {
-  const zones = [...new Set(rides.map((r) => r.zone))],
-    [zone, setZone] = useState("全部");
-  const chosen = Object.values(p.priorities).filter(Boolean).length;
-  return (
-    <section className="panel wizard-panel">
-      <div className="form-title">
-        <Compass />
-        <h2>你想体验什么？</h2>
-      </div>
-      <p className="muted">
-        给熟悉的项目标记优先级，其他项目可以留待以后决定。
-      </p>
-      <div className="wish-skip">
-        <p>{noWishes}</p>
-        <button
-          className="btn secondary"
-          onClick={() => {
-            update({ wishSkipped: true });
-            next();
-          }}
-        >
-          我还不了解环球的项目，暂时跳过心愿选择 <ArrowRight size={15} />
-        </button>
-      </div>
-      <div className="tabs zones">
-        {["全部", ...zones].map((z) => (
-          <button
-            key={z}
-            className={z === zone ? "active" : ""}
-            onClick={() => setZone(z)}
-          >
-            {z}
-          </button>
-        ))}
-      </div>
-      <div className="ridegrid">
-        {rides
-          .filter((r) => zone === "全部" || r.zone === zone)
-          .map((r) => (
-            <article
-              className={"ridecard priority-" + (p.priorities[r.id] || 0)}
-              key={r.id}
-            >
-              <div className="ride-meta">
-                <span>{r.zone}</span>
-                <span>{r.type}</span>
-              </div>
-              <h3>{r.name}</h3>
-              <p>{r.description}</p>
-              <div className="ride-facts">
-                <span>
-                  <Zap size={13} />
-                  {r.express ? "部分套餐适用优速通" : "优先权益需核实"}
-                </span>
-                <details>
-                  <summary>游玩限制</summary>
-                  <p>
-                    {r.height}。
-                    <SourceLink href={r.safetySource}>官方说明</SourceLink>
-                  </p>
-                </details>
-              </div>
-              <div className="priority-tabs">
-                {[
-                  [2, "非玩不可"],
-                  [1, "有时间就玩"],
-                  [0, "不感兴趣"],
-                ].map(([n, t]) => (
-                  <button
-                    className={p.priorities[r.id] === n ? "chosen" : ""}
-                    aria-pressed={p.priorities[r.id] === n}
-                    aria-label={r.name + " " + t}
-                    key={n}
-                    onClick={() =>
-                      update({
-                        wishSkipped: false,
-                        priorities: { ...p.priorities, [r.id]: n },
-                      })
-                    }
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-            </article>
-          ))}
-      </div>
-      <div className="form-actions">
-        <button className="btn plain" onClick={back}>
-          <ArrowLeft size={15} />
-          上一步
-        </button>
-        <div className="row">
-          <small>已选 {chosen} 项</small>
-          <Next
-            onClick={() => {
-              update({ wishSkipped: false });
-              next();
-            }}
-          >
-            设置消费偏好
-          </Next>
-        </div>
-      </div>
-    </section>
-  );
-}
 function Preference({ p, update, next, back, demo }) {
   const desc = [
     "能排队就不额外花钱。",
@@ -339,7 +231,16 @@ function Preference({ p, update, next, back, demo }) {
     </section>
   );
 }
-function Result({ p, quotes, onSave, setStep, notify, demo, setDemo }) {
+function Result({
+  p,
+  quotes,
+  onSave,
+  setStep,
+  notify,
+  demo,
+  setDemo,
+  onReview,
+}) {
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
     [attempt, setAttempt] = useState(0),
@@ -392,6 +293,7 @@ function Result({ p, quotes, onSave, setStep, notify, demo, setDemo }) {
         <QuoteStatus
           plan={p}
           quotes={quotes}
+          onReview={onReview}
           confirmedTrip={true}
           failed
           setDemo={setDemo}
@@ -515,13 +417,17 @@ function Result({ p, quotes, onSave, setStep, notify, demo, setDemo }) {
               ? " 当前超出预算 " + money(r.total - budget) + "。"
               : ""}
           </p>
+          {r && planInterestReason(p, r) && (
+            <p className="interest-basis">{planInterestReason(p, r)}</p>
+          )}
           <div className="line-items">
             {r.lines.map((l, i) => (
               <article key={i}>
                 <div>
                   <b>{l.name}</b>
                   <small>
-                    {l.date} · {l.channel} · {l.entry ? "含入园" : "仅优速通"}
+                    {l.date} · {l.channel || "渠道待补充"} ·{" "}
+                    {l.entry ? "含入园" : "仅优速通"}
                   </small>
                 </div>
                 <div>
@@ -532,6 +438,9 @@ function Result({ p, quotes, onSave, setStep, notify, demo, setDemo }) {
                 </div>
                 <details>
                   <summary>使用人、所选项目与条件</summary>
+                  {l.visitDates?.length > 1 && (
+                    <p>实际入园日：{l.visitDates.join("、")}</p>
+                  )}
                   <p>使用人：{l.guests.join("、")}</p>
                   {l.fixed.length > 0 && (
                     <p>固定覆盖：{l.fixed.map(rideName).join("、")}</p>
@@ -634,6 +543,7 @@ function Result({ p, quotes, onSave, setStep, notify, demo, setDemo }) {
         <QuoteStatus
           plan={p}
           quotes={quotes}
+          onReview={onReview}
           confirmedTrip={true}
           setDemo={setDemo}
         />
@@ -660,6 +570,7 @@ export default function Wizard({
   setDemo,
   onSave,
   notify,
+  onReview,
 }) {
   const update = (patch) => setPlan((old) => ({ ...old, ...patch })),
     move = (s) => {
@@ -712,7 +623,7 @@ export default function Wizard({
               next={() => move(step === 4 ? 4 : 2)}
             />
           ) : current === 2 ? (
-            <WishList
+            <WishAtlas
               p={p}
               update={update}
               back={() => move(1)}
@@ -728,7 +639,7 @@ export default function Wizard({
             <Result
               key={JSON.stringify([demo, effectivePlan, quotes])}
               p={effectivePlan}
-              {...{ quotes, onSave, notify, demo, setDemo }}
+              {...{ quotes, onSave, notify, demo, setDemo, onReview }}
               setStep={move}
             />
           )}

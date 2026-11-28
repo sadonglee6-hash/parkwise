@@ -1,11 +1,16 @@
 import React, { useState } from "react";
 import { Plus, Trash2, Check } from "lucide-react";
 import { Field, Modal } from "./ui.jsx";
+import { rangeLabel } from "./ticketDates.js";
+import { UseDates, ExtraDates } from "./QuoteDates.jsx";
 import { rides, sources } from "./catalog.js";
 import {
   guestTypes,
   channels,
   contextKey,
+  tripReviewKey,
+  manualConditions,
+  approvalScope,
   productTemplates,
   applyTemplate,
   ruleProblem,
@@ -48,9 +53,7 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
               : initial.to
                 ? "before"
                 : "any"),
-      confirmed:
-        initial.confirmed &&
-        (!initial.contextKey || initial.contextKey === contextKey(plan)),
+      confirmed: !!initial.confirmed,
     })),
     [error, setError] = useState("");
   const set = (key, value) =>
@@ -68,21 +71,22 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
   );
   const replaceTemplate = (template) =>
     setQ((old) => applyTemplate(old, template));
-  function setDateRule(rule) {
-    setQ((old) => ({
-      ...old,
-      dateRule: rule,
-      confirmed: false,
-      from: ["range", "single", "after"].includes(rule) ? old.from : "",
-      to:
-        rule === "single"
-          ? old.from
-          : ["range", "before"].includes(rule)
-            ? old.to
-            : "",
-    }));
+  const patch = (values) =>
+    setQ((old) => ({ ...old, ...values, confirmed: false }));
+  function evidence(key) {
+    if (!ocr || initial[key] !== q[key] || (key === "channel" && isExample))
+      return undefined;
+    if (key === "template") return ocr.templateMatched ? "需要确认" : "未识别";
+    if (key === "price" && ocr.candidates?.length && initial.price === "")
+      return "需要确认";
+    if (key === "dateRule" && ocr.suggestions?.length) return "需要确认";
+    if (key === "entry" && ocr.conflicts) return "需要确认";
+    return initial[key] !== "" &&
+      initial[key] !== undefined &&
+      initial[key] !== "unknown"
+      ? "已识别"
+      : "未识别";
   }
-
   const groupSet = (i, patch) =>
     set(
       "groups",
@@ -114,10 +118,20 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
       name: q.name.trim(),
       price: q.price === "" ? "" : +q.price,
       people: q.people === "" ? "" : +q.people,
-      duration: +q.duration,
+      duration: q.duration === "" ? "" : +q.duration,
       demo: isExample,
       origin: isExample ? "example" : ocr ? "ocr" : q.origin || "manual",
-      contextKey: q.confirmed && q.eligibility.trim() ? contextKey(plan) : "",
+      contextKey: "",
+      approvalVersion: 2,
+      tripApproval:
+        approvalScope({ ...q, approvalVersion: 2 }) === approvalScope(initial)
+          ? initial.tripApproval ||
+            (initial.contextKey &&
+            !plan.tripId &&
+            initial.contextKey === contextKey(plan)
+              ? tripReviewKey(plan)
+              : "")
+          : "",
     });
     onClose();
   }
@@ -147,8 +161,19 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
           </details>
         )}
         <h3>基础信息</h3>
+        {ocr?.templateMatched && (
+          <p className="template-hint">
+            识别建议 · {productTemplates[initial.template]}
+            。请对照商品核对权益。
+          </p>
+        )}
+        {ocr?.conflicts && (
+          <p className="error">
+            截图中的优速通信息有冲突，请对照原图核准商品权益。
+          </p>
+        )}
         <div className="fields two">
-          <Field label="商品名称">
+          <Field label="商品名称" status={evidence("name")}>
             <input
               required
               maxLength={100}
@@ -157,8 +182,40 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
               placeholder="例如：指定日门票＋3项优速通"
             />
           </Field>
+          <Field label="购票渠道" status={evidence("channel")}>
+            <select
+              value={q.channel}
+              onChange={(e) => set("channel", e.target.value)}
+            >
+              <option value="">待补充渠道</option>
+              {isExample && <option value="演示示例">演示示例</option>}
+              {channels.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="适用票种"
+            status={evidence("audience")}
+            hint={ocr ? "请核对是否限成人、儿童或其他资格" : ""}
+          >
+            <select
+              disabled={!!q.composition}
+              value={q.audience}
+              onChange={(e) => set("audience", e.target.value)}
+            >
+              <option value="unknown">待确认票种</option>
+              <option value="all">不限票种</option>
+              {Object.entries(guestTypes).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field
             label="每份实际支付价格（元）"
+            status={evidence("price")}
             hint={
               ocr &&
               (initial.price === ""
@@ -173,12 +230,15 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
               max="100000"
               step=".01"
               value={q.price}
-              onChange={(e) => set("price", e.target.value)}
+              onChange={(e) =>
+                patch({ price: e.target.value, priceCondition: "" })
+              }
               placeholder="输入实付金额"
             />
           </Field>
           <Field
             label="每份适用人数"
+            status={evidence("people")}
             hint={ocr && !initial.people ? "未识别到适用人数" : ""}
           >
             <input
@@ -190,11 +250,14 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
               onChange={(e) => set("people", e.target.value)}
             />
           </Field>
-          <Field label="套餐类型">
+          <Field label="套餐类型" status={evidence("template")}>
             <select
               value={q.template}
               onChange={(e) => replaceTemplate(e.target.value)}
             >
+              {q.template === "unknown" && (
+                <option value="unknown">待选择商品模板</option>
+              )}
               {Object.entries(productTemplates).map(([key, name]) => (
                 <option key={key} value={key}>
                   {name}
@@ -202,7 +265,7 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
               ))}
             </select>
           </Field>
-          <Field label="入园权益">
+          <Field label="入园权益" status={evidence("entry")}>
             <select
               value={q.entry}
               onChange={(e) => set("entry", e.target.value)}
@@ -212,62 +275,12 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
               <option value="no">仅优速通，不含门票</option>
             </select>
           </Field>
-          <Field label="适用日期">
-            <select
-              value={q.dateRule}
-              onChange={(e) => setDateRule(e.target.value)}
-            >
-              <option value="unknown">待确认</option>
-              <option value="single">指定入园日</option>
-              <option value="range">适用日期区间</option>
-              <option value="any">已核实无日期区间限制</option>
-              <option value="after">仅限某日及以后</option>
-              <option value="before">仅限某日及以前</option>
-            </select>
-          </Field>
-          {["single", "range", "after"].includes(q.dateRule) && (
-            <Field
-              label={q.dateRule === "single" ? "指定入园日" : "起始适用日期"}
-            >
-              <input
-                type="date"
-                value={q.from}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setQ((old) => ({
-                    ...old,
-                    from: value,
-                    to: old.dateRule === "single" ? value : old.to,
-                    confirmed: false,
-                  }));
-                }}
-              />
-            </Field>
-          )}
-          {["range", "before"].includes(q.dateRule) && (
-            <Field label="结束适用日期">
-              <input
-                type="date"
-                value={q.to}
-                onChange={(e) => set("to", e.target.value)}
-              />
-            </Field>
-          )}
-          {(q.template === "multi" ||
-            (q.template === "custom" && q.entry === "yes")) && (
-            <Field label="连续入园天数">
-              <select
-                value={q.duration}
-                onChange={(e) => set("duration", +e.target.value)}
-              >
-                {(q.template === "multi" ? [2, 3] : [1, 2, 3]).map((n) => (
-                  <option key={n} value={n}>
-                    {n} 天
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
+          <UseDates
+            q={q}
+            patch={patch}
+            ocrStatus={evidence("dateRule")}
+            suggestions={ocr?.suggestions}
+          />
           {q.template === "single" && (
             <Field label="单项优速通项目">
               <select
@@ -286,8 +299,20 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
             </Field>
           )}
         </div>
+        {(q.saleFrom || q.saleTo || q.reserveFrom || q.reserveTo) && (
+          <div className="template-review">
+            <b>另有日期条件</b>
+            {(q.saleFrom || q.saleTo) && (
+              <p>销售期 · {rangeLabel(q.saleFrom, q.saleTo)}</p>
+            )}
+            {(q.reserveFrom || q.reserveTo) && (
+              <p>可预约入园日 · {rangeLabel(q.reserveFrom, q.reserveTo)}</p>
+            )}
+            <small>可在高级信息中核对和修改。</small>
+          </div>
+        )}
         {q.expressMentioned &&
-          q.template === "custom" &&
+          ["unknown", "custom"].includes(q.template) &&
           !q.fixed.length &&
           !q.groups.length && (
             <p className="notice">
@@ -307,12 +332,27 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
                   aria-pressed={
                     q.price !== "" && +q.price === c.value && c.usable
                   }
-                  onClick={() => set("price", c.value)}
+                  onClick={() =>
+                    patch({ price: c.value, priceCondition: c.condition || "" })
+                  }
                 >
                   {c.label} {money(c.value)}
                 </button>
               ))}
             </div>
+          </div>
+        )}
+        {q.template === "full14" && (
+          <div className="template-review">
+            <b>请核对这 14 项固定权益</b>
+            <p>
+              {q.fixed
+                .map((id) => rides.find((r) => r.id === id)?.name)
+                .join("、")}
+            </p>
+            <a href={sources[2].url} target="_blank" rel="noreferrer">
+              核对官方项目清单 ↗
+            </a>
           </div>
         )}
         {["bundle3", "bundle5"].includes(q.template) && (
@@ -351,36 +391,10 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
           </p>
         )}
         <details className="advanced-fields">
-          <summary>高级信息 · 渠道、购买限制与自定义权益</summary>
+          <summary>高级信息 · 使用限制、预约与自定义权益</summary>
+          <ExtraDates q={q} patch={patch} />
           <div className="fields two">
             {" "}
-            <Field label="购票渠道">
-              <select
-                value={q.channel}
-                onChange={(e) => set("channel", e.target.value)}
-              >
-                {channels.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </Field>
-            <Field
-              label="适用票种"
-              hint={ocr ? "请核对是否限成人、儿童或其他资格" : ""}
-            >
-              <select
-                disabled={!!q.composition}
-                value={q.audience}
-                onChange={(e) => set("audience", e.target.value)}
-              >
-                <option value="all">不限票种</option>
-                {Object.entries(guestTypes).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </Field>
             <Field label="适用星期">
               <select
                 value={q.calendar}
@@ -521,13 +535,19 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
             checked={q.confirmed}
             onChange={(e) => set("confirmed", e.target.checked)}
           />
-          我已核实实付总价、人数、适用日期、资格和套餐权益，可用于计算
+          我已核实实付总价、人数、票种和商品使用规则
         </label>
         {!q.confirmed && (
           <p className="muted">
-            可以先保存待核实报价。补全并核实后，它会自动参与购票计算。
+            可以先保存待核实报价。商品信息与本次行程的特殊资格分别确认。
           </p>
         )}
+        {q.confirmed &&
+          manualConditions({ ...q, approvalVersion: 2 }).length > 0 && (
+            <p className="notice">
+              商品信息可以先保存。确认出行计划后，可单独核对本次行程的特殊条件。
+            </p>
+          )}
         {error && (
           <p className="error" role="alert">
             {error}

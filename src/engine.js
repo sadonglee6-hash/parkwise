@@ -1,13 +1,9 @@
-import {
-  assessQuote,
-  dayAfter,
-  eligibleGuest,
-  appliesOn,
-  guestTypes,
-} from "./data.js";
+import { assessQuote, dayAfter, eligibleGuest, guestTypes } from "./data.js";
+
+import { useWindows } from "./ticketDates.js";
 
 // Model each person separately. A purchase assigns exactly the advertised
-// number of guests. Admission covers consecutive days, express rights apply
+// number of guests. Admission covers the validated use dates, express rights apply
 // on the first day, and a guest/attraction pair counts only once per trip.
 export function calculate(highs, plan, quotes) {
   const guests = Object.entries(plan.guests).flatMap(([type, n]) =>
@@ -42,11 +38,8 @@ export function calculate(highs, plan, quotes) {
   const terms = (vs) => vs.join(" + ");
   for (const q of quotes) {
     if (assessQuote(q, plan) !== "可参与计算") continue;
-    for (let day = 0; day + q.duration <= dates.length; day++) {
-      if (
-        !dates.slice(day, day + q.duration).every((date) => appliesOn(q, date))
-      )
-        continue;
+    for (const visits of useWindows(q, dates)) {
+      const day = visits[0];
       const eligible = guests
         .map((g, i) => (eligibleGuest(q, g.type) ? i : -1))
         .filter((i) => i >= 0);
@@ -57,8 +50,7 @@ export function calculate(highs, plan, quotes) {
         const assigned = newVar(binaries);
         assignments.push({ i, assigned });
         if (q.entry === "yes")
-          for (let offset = 0; offset < q.duration; offset++)
-            entries[day + offset][i].push(assigned);
+          for (const visit of visits) entries[visit][i].push(assigned);
         for (const id of q.fixed)
           if (possible[i][id]) {
             possible[i][id].push(assigned);
@@ -98,7 +90,7 @@ export function calculate(highs, plan, quotes) {
             );
         }
       }
-      purchases.push({ q, unit, assignments, rights, day });
+      purchases.push({ q, unit, assignments, rights, day, visits });
     }
   }
   for (const day of entries)
@@ -151,7 +143,7 @@ export function calculate(highs, plan, quotes) {
     const number = (v) => Math.round(solution.Columns[v]?.Primal || 0);
     const coverage = Object.fromEntries(wanted.map((id) => [id, new Set()]));
     const lines = [];
-    for (const { q, unit, assignments, rights, day } of purchases) {
+    for (const { q, unit, assignments, rights, day, visits } of purchases) {
       const qty = number(unit);
       if (!qty) continue;
       const selection = rights.filter((x) => number(x.flag));
@@ -163,6 +155,7 @@ export function calculate(highs, plan, quotes) {
         fixed: q.fixed,
         groups: q.groups,
         date: dates[day],
+        visitDates: visits.map((index) => dates[index]),
         entry: q.entry === "yes",
         demo: q.demo,
         qty,

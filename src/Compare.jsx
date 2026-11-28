@@ -1,3 +1,4 @@
+import { visitLabel, rangeLabel } from "./ticketDates.js";
 import React, { useState } from "react";
 import {
   Layers2,
@@ -17,12 +18,13 @@ import {
   guestTypes,
   tripConfirmed,
   applyTemplate,
+  needsApproval,
 } from "./data.js";
 import QuoteStatus, { ModeSwitch, SourceNotice } from "./QuoteStatus.jsx";
 import { rides } from "./catalog.js";
 export const rideName = (id) =>
   rides.find((r) => r.id === id)?.name.replace("™", "") || id;
-function QuoteCard({ q, plan, onEdit, onDelete }) {
+function QuoteCard({ q, plan, onEdit, onDelete, onReview }) {
   const status =
     q.demo || tripConfirmed(plan)
       ? assessQuote(q, plan)
@@ -48,7 +50,7 @@ function QuoteCard({ q, plan, onEdit, onDelete }) {
             ? "截图示例"
             : q.demo
               ? "演示报价"
-              : q.channel}
+              : q.channel || "渠道待补充"}
         </span>
         <span className={"status " + (status === "可参与计算" ? "ok" : "")}>
           {status}
@@ -70,17 +72,13 @@ function QuoteCard({ q, plan, onEdit, onDelete }) {
         </dd>
         <dt>适用日期</dt>
         <dd>
-          {q.dateRule === "unknown"
-            ? "待确认"
-            : q.from || q.to
-              ? (q.from || "不限") + " 至 " + (q.to || "不限")
-              : "无日期区间限制"}{" "}
-          ·{" "}
+          {visitLabel(q)} ·{" "}
           {{ any: "全周", weekday: "周一至周五", weekend: "周末" }[q.calendar]}
         </dd>
         <dt>适用游客</dt>
         <dd>
-          {guestTypes[q.audience] || "不限票种"}
+          {guestTypes[q.audience] ||
+            (q.audience === "all" ? "不限票种" : "待确认票种")}
           {q.resident ? "，限北京常住游客" : ""}
           {q.composition &&
             " · " +
@@ -105,6 +103,8 @@ function QuoteCard({ q, plan, onEdit, onDelete }) {
           </p>
         ))}
         {[
+          ["销售期", rangeLabel(q.saleFrom, q.saleTo)],
+          ["可预约入园日", rangeLabel(q.reserveFrom, q.reserveTo)],
           ["优惠资格", q.eligibility],
           ["预约", q.reservation],
           ["退改", q.refund],
@@ -117,6 +117,9 @@ function QuoteCard({ q, plan, onEdit, onDelete }) {
       </details>
       {(!q.demo || q.origin === "example") && (
         <div className="quote-actions">
+          {status === needsApproval && (
+            <button onClick={() => onReview(q.id)}>核对本次适用条件</button>
+          )}
           <button onClick={onEdit}>
             <Pencil size={14} />
             编辑
@@ -141,6 +144,8 @@ export default function Compare({
   setDemo,
   setStep,
   notify,
+  onReview,
+  training,
 }) {
   const [editor, setEditor] = useState(() =>
       location.hash === "#compare/add-entry"
@@ -198,6 +203,7 @@ export default function Compare({
       <SourceNotice demo={demo} />
       {!demo && (
         <QuoteStatus
+          onReview={onReview}
           plan={plan}
           quotes={quotes}
           confirmedTrip={tripConfirmed(plan)}
@@ -211,6 +217,7 @@ export default function Compare({
             {quotes.slice(0, visible).map((q) => (
               <QuoteCard
                 key={q.id}
+                onReview={onReview}
                 q={q}
                 plan={plan}
                 onEdit={() => setEditor(q)}
@@ -240,7 +247,9 @@ export default function Compare({
       </div>
       {editor && (
         <QuoteEditor
-          initial={editor}
+          initial={
+            training ? { ...editor, demo: true, origin: "example" } : editor
+          }
           plan={plan}
           onClose={() => setEditor(null)}
           onSave={(q) => {

@@ -1,10 +1,6 @@
-import {
-  assessQuote,
-  eligibleGuest,
-  appliesOn,
-  dayAfter,
-  guestTypes,
-} from "./data.js";
+import { assessQuote, eligibleGuest, dayAfter, guestTypes } from "./data.js";
+
+import { useWindows } from "./ticketDates.js";
 
 // Find a largest purchasable subset on one day. More than one guest mix may
 // attain the same maximum. Cross-day feasibility belongs to the main solver.
@@ -78,13 +74,7 @@ export function diagnose(plan, quotes, confirmedTrip) {
     );
     for (const [i, date] of days.entries()) {
       const tickets = entries.filter((q) =>
-        days.some(
-          (_, start) =>
-            start <= i &&
-            start + q.duration > i &&
-            start + q.duration <= days.length &&
-            days.slice(start, start + q.duration).every((d) => appliesOn(q, d)),
-        ),
+        useWindows(q, days).some((window) => window.includes(i)),
       );
       const guests = dayShortfall(plan.guests, tickets);
       if (guests) missing.push({ date, guests });
@@ -122,6 +112,7 @@ function signature(r) {
       JSON.stringify([
         l.id,
         l.date,
+        l.visitDates,
         l.qty,
         l.price,
         [...l.guests].sort(),

@@ -9,19 +9,19 @@ import {
   MapPin,
 } from "lucide-react";
 import { localDay } from "./data.js";
-export function useLocal(key, initial) {
+export function useLocal(key, initial, storage = "localStorage") {
   const [value, setValue] = useState(() => {
     try {
-      const saved = localStorage.getItem("pw.v1." + key);
+      const saved = window[storage].getItem("pw.v1." + key);
       if (saved) return JSON.parse(saved);
     } catch {}
     return typeof initial === "function" ? initial() : initial;
   });
   useEffect(() => {
     try {
-      localStorage.setItem("pw.v1." + key, JSON.stringify(value));
+      window[storage].setItem("pw.v1." + key, JSON.stringify(value));
     } catch {}
-  }, [value, key]);
+  }, [value, key, storage]);
   return [value, setValue];
 }
 export function go(page) {
@@ -100,11 +100,27 @@ export function Modal({ title, children, onClose, wide = false }) {
     </dialog>
   );
 }
-export function Field({ label, children, hint }) {
+export function Field({ label, children, hint, status }) {
   const id = useId();
   return (
     <label className="field">
-      <span id={id + "-label"}>{label}</span>
+      <span className="field-caption">
+        <span id={id + "-label"}>{label}</span>
+        {status && (
+          <small
+            className={
+              "ocr-flag state-" +
+              (status === "已识别"
+                ? "read"
+                : status === "需要确认"
+                  ? "check"
+                  : "missing")
+            }
+          >
+            {status}
+          </small>
+        )}
+      </span>
       {React.cloneElement(children, {
         "aria-labelledby": id + "-label",
         "aria-describedby": hint ? id + "-hint" : undefined,
@@ -158,7 +174,7 @@ export function SourceLink({ href, children }) {
 }
 export function tripValid(p) {
   return (
-    p.date >= localDay() &&
+    (p.examplePlan || p.date >= localDay()) &&
     p.date.length === 10 &&
     Object.values(p.guests).some((n) => n > 0) &&
     Number.isInteger(p.budget) &&

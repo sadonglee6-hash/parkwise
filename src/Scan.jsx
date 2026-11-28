@@ -8,35 +8,18 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Head, LinkBtn } from "./ui.jsx";
-import { parseTicket, priceCandidates } from "./ocr.js";
+import { parseTicket, recognizeTicket } from "./ocr.js";
 
 import QuoteEditor from "./QuoteEditor.jsx";
-const samples = [
-  {
-    file: "day-ticket.png",
-    name: "普通一日门票示例",
-    size: 72629,
-    hash: "e5550d14623eabb00d45f02ff61622836ea50b80ee76cf5b8e797a07718a8a48",
-  },
-  {
-    file: "express-bundle.png",
-    name: "门票＋3项优速通示例",
-    size: 168227,
-    hash: "99669f961bc81a820d9d5bbb58594d0d28fe865e49a42dba7923adfadab16346",
-  },
-];
-async function isSampleFile(file) {
-  const possible = samples.filter((s) => s.size === file.size);
-  if (!possible.length || !crypto.subtle) return false;
-  const bytes = new Uint8Array(
-    await crypto.subtle.digest("SHA-256", await file.arrayBuffer()),
-  );
-  return possible.some(
-    (s) =>
-      s.hash ===
-      Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""),
-  );
-}
+import { sampleTrip, sampleDate, samples, isSampleFile } from "./sampleTrip.js";
+import {
+  ruleProblem,
+  productTemplates,
+  money,
+  guestTypes,
+  tripConfirmed,
+} from "./data.js";
+import { visitLabel } from "./ticketDates.js";
 export default function Scan({
   addQuote,
   notify,
@@ -44,6 +27,9 @@ export default function Scan({
   plan,
   demo,
   setDemo,
+  training,
+  startTraining,
+  confirmSamples,
 }) {
   const [items, setItems] = useState([]),
     [edit, setEdit] = useState(null),
@@ -71,27 +57,37 @@ export default function Scan({
     if (live.current)
       setItems((old) => old.map((x) => (x.id === id ? { ...x, ...data } : x)));
   };
-  async function trySample(s) {
+  async function trySamples(selection) {
     if (running.current || sampleLoading) return;
     setSampleLoading(true);
+    setMessage("");
     try {
-      const response = await fetch(
-        new URL("./examples/" + s.file, document.baseURI),
+      const files = await Promise.all(
+        selection.map(async (s) => {
+          const response = await fetch(
+            new URL("./examples/" + s.file, document.baseURI),
+          );
+          if (!response.ok) throw Error("加载失败");
+          return new File([await response.blob()], s.name + ".png", {
+            type: "image/png",
+          });
+        }),
       );
-      if (!response.ok) throw Error();
-      const blob = await response.blob();
-      if (live.current)
-        await read(
-          [new File([blob], s.name + ".png", { type: "image/png" })],
-          true,
-        );
+      if (!live.current) return;
+      startTraining(true);
+      setItems((old) => {
+        for (const item of old.filter((x) => x.example))
+          URL.revokeObjectURL(item.preview);
+        return old.filter((x) => !x.example);
+      });
+      await read(files, selection);
     } catch {
       if (live.current) setMessage("示例暂未加载成功，请重试。");
     } finally {
       if (live.current) setSampleLoading(false);
     }
   }
-  async function read(files, example = false) {
+  async function read(files, selection = null) {
     if (running.current || !files.length) return;
     const list = Array.from(files),
       valid = list.filter(
@@ -109,13 +105,14 @@ export default function Scan({
     running.current = true;
     setBusy(true);
     const batch = await Promise.all(
-      valid.map(async (f) => {
+      valid.map(async (f, i) => {
         const preview = URL.createObjectURL(f);
         urls.current.push(preview);
         return {
           id: crypto.randomUUID(),
           file: f,
-          example: example || (await isSampleFile(f)),
+          example: Boolean(selection) || (await isSampleFile(f)),
+          builtIn: selection?.[i]?.template,
           preview,
           status: "等待识别",
           progress: 0,
@@ -134,7 +131,7 @@ export default function Scan({
       const failure = new Promise((_, reject) => (rejectWorker = reject));
       const creation = createWorker("chi_sim+eng", OEM.LSTM_ONLY, {
         workerPath: base + "worker.min.js",
-        corePath: base + "tesseract-core-lstm.wasm.js",
+        corePath: base,
         langPath: base,
         workerBlobURL: false,
         logger: (m) => {
@@ -178,17 +175,25 @@ export default function Scan({
           ]);
           clearTimeout(timeout);
           if (!live.current) break;
-          const raw = result.data.text || "",
-            draft = parseTicket(raw);
+          const raw = result.data.text || "";
+          const example =
+            x.example || /演示示例|虚构商品与价格/.test(raw.replace(/\s/g, ""));
+          const recognition = recognizeTicket(
+            raw,
+            example ? sampleTrip() : tripConfirmed(plan) ? plan : undefined,
+          );
+          if (example)
+            Object.assign(recognition.draft, {
+              demo: true,
+              origin: "example",
+              channel: "演示示例",
+            });
           patch(x.id, {
+            ...recognition,
             status: raw.trim() ? "待核对" : "未识别到文字",
             progress: 100,
-            example:
-              x.example ||
-              /演示示例|虚构商品与价格/.test(raw.replace(/\s/g, "")),
-            candidates: priceCandidates(raw),
+            example,
             text: raw,
-            draft,
           });
         } catch {
           clearTimeout(timeout);
@@ -216,7 +221,43 @@ export default function Scan({
       if (live.current) setBusy(false);
     }
   }
-  const imported = items.filter((x) => x.imported).length;
+  const shown = items.filter((x) => (training ? x.example : !x.builtIn));
+  const sampleItems = shown.filter((x) => x.builtIn);
+  const imported = shown.filter((x) => x.imported).length;
+  const ready =
+    sampleItems.length > 0 &&
+    sampleItems.every(
+      (x) =>
+        x.draft &&
+        x.draft.name &&
+        x.draft.price !== "" &&
+        x.draft.template === x.builtIn &&
+        !ruleProblem(x.draft) &&
+        !x.conflicts,
+    );
+  useEffect(() => {
+    if (
+      training &&
+      !busy &&
+      sampleItems.length &&
+      sampleItems.every((x) => x.draft)
+    )
+      document
+        .getElementById("ocr-results")
+        ?.scrollIntoView({ block: "start" });
+  }, [training, busy, sampleItems.length]);
+  function finishSamples() {
+    if (!ready) return;
+    confirmSamples(
+      sampleItems.map((x) => ({
+        ...x.draft,
+        confirmed: true,
+        demo: true,
+        origin: "example",
+      })),
+      true,
+    );
+  }
   return (
     <main className="container subpage">
       <Head
@@ -226,59 +267,73 @@ export default function Scan({
       />
       <div className="scan-layout">
         <section className="panel upload-panel">
-          <div
-            className={"dropzone " + (drag ? "drag" : "")}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDrag(true);
-            }}
-            onDragLeave={() => setDrag(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDrag(false);
-              read(e.dataTransfer.files);
-            }}
-          >
-            <span className="upload-icon">
-              <ImagePlus size={32} />
-            </span>
-            <h2>上传购票截图</h2>
-            <p>拖动截图到这里，或从相册中选择多张图片。</p>
-            <button
-              className="btn primary"
-              disabled={busy || sampleLoading}
-              onClick={() => input.current.click()}
-            >
-              <UploadCloud size={17} />
-              {busy ? "正在本地识别" : "选择图片"}
-            </button>
-            <small>PNG、JPG、WebP、BMP · 每张最多 20 MB</small>
-            <input
-              ref={input}
-              type="file"
-              hidden
-              multiple
-              accept="image/png,image/jpeg,image/webp,image/bmp"
-              onChange={(e) => {
-                read(e.target.files);
-                e.target.value = "";
+          {!training && (
+            <div
+              className={"dropzone " + (drag ? "drag" : "")}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDrag(true);
               }}
-            />
-          </div>
-          <div className="scan-alternatives">
-            <LinkBtn
-              to="compare/add"
-              className="plain"
-              onClick={() => setDemo(false)}
+              onDragLeave={() => setDrag(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDrag(false);
+                read(e.dataTransfer.files);
+              }}
             >
-              手动录入报价 <ArrowRight size={14} />
-            </LinkBtn>
+              <span className="upload-icon">
+                <ImagePlus size={32} />
+              </span>
+              <h2>上传购票截图</h2>
+              <p>拖动截图到这里，或从相册中选择多张图片。</p>
+              <button
+                className="btn primary"
+                disabled={busy || sampleLoading}
+                onClick={() => input.current.click()}
+              >
+                <UploadCloud size={17} />
+                {busy ? "正在本地识别" : "选择图片"}
+              </button>
+              <small>PNG、JPG、WebP、BMP · 每张最多 20 MB</small>
+              <input
+                ref={input}
+                type="file"
+                hidden
+                multiple
+                accept="image/png,image/jpeg,image/webp,image/bmp"
+                onChange={(e) => {
+                  read(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </div>
+          )}
+          {training && (
+            <div className="sample-intro">
+              <ScanLine size={26} />
+              <h2>体验本地智能识票</h2>
+              <p>
+                演示行程为 {sampleDate}，1 位成人，人均预算
+                ¥900，心愿包括禁忌之旅和神龙大侠之旅。
+              </p>
+            </div>
+          )}
+          <div className="scan-alternatives">
+            {!training && (
+              <LinkBtn
+                to="compare/add"
+                className="plain"
+                onClick={() => setDemo(false)}
+              >
+                手动录入报价 <ArrowRight size={14} />
+              </LinkBtn>
+            )}
             <button
               className="btn plain"
               aria-expanded={showSamples}
               onClick={() => setShowSamples(!showSamples)}
             >
-              没有购票截图？试试示例。
+              {training ? "选择演示截图" : "没有截图？一键体验智能识票。"}
             </button>
           </div>
           {showSamples && (
@@ -289,13 +344,20 @@ export default function Scan({
                   key={s.file}
                   type="button"
                   disabled={busy || sampleLoading}
-                  onClick={() => trySample(s)}
+                  onClick={() => trySamples([s])}
                 >
                   <img src={"./examples/" + s.file} alt="" />
                   <span>{s.name}</span>
                   <ScanLine size={16} />
                 </button>
               ))}
+              <button
+                className="btn primary"
+                disabled={busy || sampleLoading}
+                onClick={() => trySamples(samples)}
+              >
+                一键体验两种套餐对比 <ArrowRight size={16} />
+              </button>
             </div>
           )}
           {message && (
@@ -317,13 +379,13 @@ export default function Scan({
           </p>
         </aside>
       </div>
-      {!!items.length && (
-        <section className="panel scan-list">
+      {!!shown.length && (
+        <section className="panel scan-list" id="ocr-results">
           <h2>识别结果</h2>
           <p className="muted">
             每张截图独立核对。模糊价格、多个候选金额和缺失条件需要手动补全。
           </p>
-          {items.map((x) => (
+          {shown.map((x) => (
             <article key={x.id}>
               <img src={x.preview} alt="已选截图缩略图" />
               <div className="scan-state">
@@ -333,6 +395,36 @@ export default function Scan({
                   {x.imported ? "已导入" : x.status}{" "}
                   {x.status === "正在识别" && x.progress + "%"}
                 </small>
+                {x.builtIn && x.draft && (
+                  <div className="sample-facts">
+                    <strong>
+                      {x.draft.price === ""
+                        ? "实付待确认"
+                        : money(x.draft.price)}
+                    </strong>
+                    <span>
+                      {productTemplates[x.draft.template] || "模板待确认"} ·{" "}
+                      {x.draft.entry === "yes"
+                        ? "含入园"
+                        : x.draft.entry === "no"
+                          ? "不含入园"
+                          : "入园待确认"}
+                    </span>
+                    <small>
+                      {visitLabel(x.draft)} ·{" "}
+                      {guestTypes[x.draft.audience] || "票种待确认"}{" "}
+                      {x.draft.people || "?"} 人
+                    </small>
+                    {x.draft.groups.length > 0 && (
+                      <small>
+                        {x.draft.groups
+                          .map((g) => g.ids.length + "选" + g.limit)
+                          .join(" / ")}{" "}
+                        · 请对照原图核实
+                      </small>
+                    )}
+                  </div>
+                )}
                 {!x.draft && <progress value={x.progress} max="100" />}
               </div>
               {x.draft && !x.imported && (
@@ -346,6 +438,22 @@ export default function Scan({
               {x.imported && <Check size={19} />}
             </article>
           ))}
+          {training && sampleItems.length > 0 && !busy && (
+            <div className="sample-confirm">
+              <p>
+                {ready
+                  ? "请核对上方从截图读出的价格、日期和权益。"
+                  : "有字段需要核对，请打开对应截图补全资料。"}
+              </p>
+              <button
+                className="btn primary"
+                disabled={!ready}
+                onClick={finishSamples}
+              >
+                确认示例并生成购票方案 <ArrowRight size={16} />
+              </button>
+            </div>
+          )}
         </section>
       )}
       {!!imported && (
@@ -370,7 +478,7 @@ export default function Scan({
           onClose={() => setEdit(null)}
           onSave={(q) => {
             addQuote(q);
-            patch(edit.id, { imported: true });
+            patch(edit.id, { imported: true, draft: q, conflicts: false });
             notify(q.demo ? "示例已导入快速试算" : "个人报价已导入精准比价");
           }}
         />

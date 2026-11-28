@@ -1,4 +1,4 @@
-import { mkdir, copyFile, access } from "node:fs/promises";
+import { mkdir, copyFile } from "node:fs/promises";
 import path from "node:path";
 const dest = "public/ocr";
 await mkdir(dest, { recursive: true });
@@ -10,6 +10,10 @@ const assets = {
   "tesseract-core-LICENSE.txt": "tesseract.js-core/LICENSE",
   "tesseract-LICENSE.txt": "tesseract.js/LICENSE.md",
 };
+for (const variant of ["simd", "relaxedsimd"]) {
+  const file = "tesseract-core-" + variant + "-lstm.wasm.js";
+  assets[file] = "tesseract.js-core/" + file;
+}
 for (const lang of ["eng", "chi_sim"])
   assets[lang + ".traineddata.gz"] =
     "@tesseract.js-data/" +
