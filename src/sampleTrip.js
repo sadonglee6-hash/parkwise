@@ -28,6 +28,11 @@ export const samples = [
     hash: "381162fbaa1eb3e81f0b661bb44e5ef9fb1cb395230326d57703a21c9cc6a33d",
   },
 ];
+// The filenames were also used in V2. Cache by content so returning visitors
+// receive the new dated examples even if their previous images are still fresh.
+export function sampleImage(sample) {
+  return "./examples/" + sample.file + "?rev=" + sample.hash.slice(0, 12);
+}
 // Old downloads of the V2 example images must also remain demonstration data.
 const fingerprints = [
   ...samples,

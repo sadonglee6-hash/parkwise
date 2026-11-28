@@ -11,7 +11,13 @@ import { Head, LinkBtn } from "./ui.jsx";
 import { parseTicket, recognizeTicket } from "./ocr.js";
 
 import QuoteEditor from "./QuoteEditor.jsx";
-import { sampleTrip, sampleDate, samples, isSampleFile } from "./sampleTrip.js";
+import {
+  sampleTrip,
+  sampleDate,
+  samples,
+  sampleImage,
+  isSampleFile,
+} from "./sampleTrip.js";
 import {
   ruleProblem,
   productTemplates,
@@ -65,7 +71,7 @@ export default function Scan({
       const files = await Promise.all(
         selection.map(async (s) => {
           const response = await fetch(
-            new URL("./examples/" + s.file, document.baseURI),
+            new URL(sampleImage(s), document.baseURI),
           );
           if (!response.ok) throw Error("加载失败");
           return new File([await response.blob()], s.name + ".png", {
@@ -346,7 +352,7 @@ export default function Scan({
                   disabled={busy || sampleLoading}
                   onClick={() => trySamples([s])}
                 >
-                  <img src={"./examples/" + s.file} alt="" />
+                  <img src={sampleImage(s)} alt="" />
                   <span>{s.name}</span>
                   <ScanLine size={16} />
                 </button>

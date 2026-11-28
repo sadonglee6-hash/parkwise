@@ -14,7 +14,7 @@ import {
   contextKey,
   needsApproval,
 } from "../src/data.js";
-import { sampleTrip } from "../src/sampleTrip.js";
+import { sampleTrip, samples, sampleImage } from "../src/sampleTrip.js";
 import { useWindows, visitLabel } from "../src/ticketDates.js";
 import {
   atlas,
@@ -322,4 +322,12 @@ test("没有已确认行程时只展示缺少年份的原文线索", () => {
   assert.equal(parsed.draft.from, "");
   assert.equal(parsed.suggestions[0].patch, null);
   assert.match(parsed.suggestions[0].label, /12月6日/);
+});
+
+test("旧版浏览器缓存与新版演示截图使用不同资源键", () => {
+  for (const s of samples) {
+    const url = new URL(sampleImage(s), "https://example.test/parkwise/");
+    assert.equal(url.pathname, "/parkwise/examples/" + s.file);
+    assert.equal(url.searchParams.get("rev"), s.hash.slice(0, 12));
+  }
 });
