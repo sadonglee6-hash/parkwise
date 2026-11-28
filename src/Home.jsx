@@ -34,7 +34,7 @@ const tools = [
     art: "scan",
   },
 ];
-export default function Home({ savedCount, openSaved }) {
+export default function Home({ savedCount, openSaved, begin, compare }) {
   return (
     <main className="container home">
       <section className="hero">
@@ -48,21 +48,24 @@ export default function Home({ savedCount, openSaved }) {
             <br />
             <em>你的环球之旅？</em>
           </h1>
-          <p>
-            不用反复翻攻略，也不用自己计算复杂的票务组合。
-            <br />
-            告诉我们你的出行计划，找到更适合你的购票方案。
-          </p>
-          <div className="hero-actions">
-            <LinkBtn to="smart" className="gold">
-              <Ticket size={18} />
-              开始智能计算
-              <ArrowRight size={16} />
-            </LinkBtn>
-            <LinkBtn to="scan" className="outline-light">
-              <ScanLine size={18} />
-              上传购票截图
-            </LinkBtn>
+          <div className="entry-paths">
+            <div>
+              <strong>我还不太了解环球影城</strong>
+              <p>从门票和优速通的区别开始。</p>
+              <LinkBtn to="smart" className="gold" onClick={begin}>
+                <Ticket size={17} />
+                帮我制定购票计划
+                <ArrowRight size={15} />
+              </LinkBtn>
+            </div>
+            <div>
+              <strong>我想比较不同购票方案</strong>
+              <p>用已经看到的商品和实付价比一比。</p>
+              <LinkBtn to="scan" className="outline-light" onClick={compare}>
+                <ScanLine size={17} />
+                上传截图，开始比价
+              </LinkBtn>
+            </div>
           </div>
         </div>
         <div className="ticket-stub" aria-hidden="true">
@@ -87,6 +90,11 @@ export default function Home({ savedCount, openSaved }) {
               key={x.route}
               className={"toolcard " + x.art}
               href={"#" + x.route}
+              onClick={
+                x.route === "compare" || x.route === "scan"
+                  ? compare
+                  : undefined
+              }
             >
               <img src={"./art/" + x.art + ".webp"} alt="" />
               <div className="toolcopy">
@@ -109,7 +117,7 @@ export default function Home({ savedCount, openSaved }) {
             </span>
             <h2>一份购票方案，怎样生成？</h2>
           </div>
-          <LinkBtn to="smart" className="plain">
+          <LinkBtn to="smart" className="plain" onClick={begin}>
             开始规划 <ArrowUpRight size={15} />
           </LinkBtn>
         </div>

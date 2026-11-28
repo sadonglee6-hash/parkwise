@@ -26,8 +26,11 @@ import {
   LinkBtn,
   tripValid,
 } from "./ui.jsx";
-import { Dataset, rideName } from "./Compare.jsx";
-import { rides } from "./catalog.js";
+import { rideName } from "./Compare.jsx";
+import TicketGuide from "./TicketGuide.jsx";
+import QuoteStatus, { ModeSwitch, SourceNotice } from "./QuoteStatus.jsx";
+import { groupResults } from "./diagnosis.js";
+import { rides, guestGuidance } from "./catalog.js";
 import {
   modes,
   preferences,
@@ -36,17 +39,23 @@ import {
   money,
   countGuests,
   assessQuote,
+  tripConfirmed,
+  contextKey,
+  noWishes,
 } from "./data.js";
 import { downloadCard } from "./share.js";
 const stepNames = ["出行计划", "心愿项目", "消费偏好", "购票方案"];
-function TripForm({ p, update, next }) {
+function TripForm({ p, update, next, returnToResult }) {
   const guestN = countGuests(p);
   return (
     <form
       className="panel wizard-panel"
       onSubmit={(e) => {
         e.preventDefault();
-        if (tripValid(p)) next();
+        if (tripValid(p)) {
+          update({ confirmedTrip: contextKey(p) });
+          next();
+        }
       }}
     >
       <div className="form-title">
@@ -80,7 +89,13 @@ function TripForm({ p, update, next }) {
       <div className="guestgrid">
         {Object.entries(guestTypes).map(([k, v]) => (
           <div key={k}>
-            <span>{v}</span>
+            <div>
+              <b>{v}</b>
+              <small className="guest-help">
+                {guestGuidance[k].text}{" "}
+                <SourceLink href={guestGuidance[k].url}>规则</SourceLink>
+              </small>
+            </div>
             <Stepper
               label={v}
               value={p.guests[k] || 0}
@@ -116,6 +131,20 @@ function TripForm({ p, update, next }) {
           />
         </Field>
       </div>
+      <div className="budget-shortcuts">
+        <span>人均快捷预算</span>
+        {[600, 900, 1500].map((n) => (
+          <button
+            type="button"
+            key={n}
+            aria-pressed={n === p.budget}
+            onClick={() => update({ budget: n })}
+          >
+            {money(n)}
+          </button>
+        ))}
+        <b>同行人总预算 {money(p.budget * guestN)}</b>
+      </div>
       <label className="check">
         <input
           type="checkbox"
@@ -131,7 +160,7 @@ function TripForm({ p, update, next }) {
             : "共 " + guestN + " 人 · 全程预算 " + money(p.budget * guestN)}
         </small>
         <Next type="submit" disabled={!guestN}>
-          选择心愿项目
+          {returnToResult ? "确认行程并比价" : "确认行程，选择心愿项目"}
         </Next>
       </div>
     </form>
@@ -148,8 +177,20 @@ function WishList({ p, update, next, back }) {
         <h2>你想体验什么？</h2>
       </div>
       <p className="muted">
-        给心仪项目标记优先级。尚未选择的项目按「不感兴趣」处理。
+        给熟悉的项目标记优先级，其他项目可以留待以后决定。
       </p>
+      <div className="wish-skip">
+        <p>{noWishes}</p>
+        <button
+          className="btn secondary"
+          onClick={() => {
+            update({ wishSkipped: true });
+            next();
+          }}
+        >
+          我还不了解环球的项目，暂时跳过心愿选择 <ArrowRight size={15} />
+        </button>
+      </div>
       <div className="tabs zones">
         {["全部", ...zones].map((z) => (
           <button
@@ -195,12 +236,15 @@ function WishList({ p, update, next, back }) {
                   [0, "不感兴趣"],
                 ].map(([n, t]) => (
                   <button
-                    className={(p.priorities[r.id] || 0) === n ? "chosen" : ""}
-                    aria-pressed={(p.priorities[r.id] || 0) === n}
+                    className={p.priorities[r.id] === n ? "chosen" : ""}
+                    aria-pressed={p.priorities[r.id] === n}
                     aria-label={r.name + " " + t}
                     key={n}
                     onClick={() =>
-                      update({ priorities: { ...p.priorities, [r.id]: n } })
+                      update({
+                        wishSkipped: false,
+                        priorities: { ...p.priorities, [r.id]: n },
+                      })
                     }
                   >
                     {t}
@@ -217,13 +261,20 @@ function WishList({ p, update, next, back }) {
         </button>
         <div className="row">
           <small>已选 {chosen} 项</small>
-          <Next onClick={next}>设置消费偏好</Next>
+          <Next
+            onClick={() => {
+              update({ wishSkipped: false });
+              next();
+            }}
+          >
+            设置消费偏好
+          </Next>
         </div>
       </div>
     </section>
   );
 }
-function Preference({ p, update, next, back, demo, setDemo, owned }) {
+function Preference({ p, update, next, back, demo }) {
   const desc = [
     "能排队就不额外花钱。",
     "愿意为重要项目购买部分优速通。",
@@ -273,7 +324,7 @@ function Preference({ p, update, next, back, demo, setDemo, owned }) {
         </div>
       </div>
       <div className="row between">
-        <Dataset {...{ demo, setDemo, owned }} />
+        <span>{demo ? "演示试算 · 非实时售价" : "精准比价 · 个人报价"}</span>
         <a className="textlink" href="#compare">
           管理报价 ↗
         </a>
@@ -288,7 +339,7 @@ function Preference({ p, update, next, back, demo, setDemo, owned }) {
     </section>
   );
 }
-function Result({ p, quotes, onSave, setStep, notify }) {
+function Result({ p, quotes, onSave, setStep, notify, demo, setDemo }) {
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
     [attempt, setAttempt] = useState(0),
@@ -336,16 +387,16 @@ function Result({ p, quotes, onSave, setStep, notify }) {
     );
   if (!data[0])
     return (
-      <div className="panel empty">
-        <Ticket size={38} />
-        <h2>当前没有可用的完整购票方案</h2>
-        <p>
-          请为每位同行游客、每个入园日补全有效门票。仅有优速通或待核实的报价无法满足入园需求。
-        </p>
-        <LinkBtn to="compare" className="primary">
-          检查或补充报价
-        </LinkBtn>
-      </div>
+      <>
+        <SourceNotice demo={demo} />
+        <QuoteStatus
+          plan={p}
+          quotes={quotes}
+          confirmedTrip={true}
+          failed
+          setDemo={setDemo}
+        />
+      </>
     );
   const n = countGuests(p),
     budget = n * p.budget,
@@ -359,15 +410,19 @@ function Result({ p, quotes, onSave, setStep, notify }) {
     title: modes[sel],
     total: r.total,
     budget,
-    demo: r.lines.some((l) => l.demo),
+    demo,
     lines: r.lines,
     coverage: r.coverage,
   };
-  const mainReason = [
-    "在当前有效报价中，优先选出覆盖所有入园日且总价最低的组合。",
-    "在全程预算内优先覆盖「非玩不可」项目，同等覆盖时选择较低总价。",
-    "优先覆盖更多心愿项目，在相同优先级和覆盖下选择较低总价。",
-  ][sel];
+  const mainReason = !desired.length
+    ? "本次按全员入园成本比较，已选择当前模式中满足行程的最低费用组合。"
+    : [
+        demo
+          ? "在这组演示报价中，覆盖全员入园的成本最低。"
+          : "在当前已录入的有效报价范围内，此组合的入园成本最低。",
+        "在全程预算内优先覆盖「非玩不可」项目，同等覆盖时选择较低总价。",
+        "优先覆盖更多心愿项目，在相同优先级和覆盖下选择较低总价。",
+      ][sel];
   return (
     <section className="results">
       <div className="section-head">
@@ -384,22 +439,43 @@ function Result({ p, quotes, onSave, setStep, notify }) {
         {quotes.filter((q) => assessQuote(q, p) === "可参与计算").length}{" "}
         份可用报价
       </p>
-      <div className="resultgrid">
-        {data.map((x, i) => (
+      <SourceNotice demo={demo} />
+      {!desired.length && (
+        <div className="wish-skip">
+          <p>{noWishes}</p>
+          <button className="btn plain" onClick={() => setStep(2)}>
+            补充心愿项目 <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
+      <div className="resultgrid merged">
+        {groupResults(data).map(({ result: x, indices }) => (
           <button
-            key={i}
-            aria-pressed={sel === i}
-            onClick={() => setSel(i)}
-            className={"result-ticket " + (sel === i ? "selected" : "")}
+            key={indices.join("-")}
+            aria-pressed={indices.includes(sel)}
+            onClick={() =>
+              setSel(indices.includes(p.preference) ? p.preference : indices[0])
+            }
+            className={
+              "result-ticket " + (indices.includes(sel) ? "selected" : "")
+            }
           >
             <div className="row between">
-              <b>{modes[i]}</b>
-              {p.preference === i && <span className="tag">我的偏好</span>}
+              <b>{indices.map((i) => modes[i]).join(" / ")}</b>
+              {indices.includes(p.preference) && (
+                <span className="tag">我的偏好</span>
+              )}
             </div>
             {x ? (
               <>
+                {indices.length > 1 && <small>购买组合、总价和权益相同</small>}
                 <strong>{money(x.total)}</strong>
-                <small>人均 {money(x.total / n)}</small>
+                <small>
+                  人均 {money(x.total / n)}
+                  {x.total > budget
+                    ? " · 超预算 " + money(x.total - budget)
+                    : ""}
+                </small>
                 <i
                   style={{
                     width:
@@ -431,7 +507,7 @@ function Result({ p, quotes, onSave, setStep, notify }) {
         <div className="panel result-detail">
           <div className="row between">
             <h2>{modes[sel]} · 购买清单</h2>
-            {snap.demo && <span className="tag warm">含演示报价</span>}
+            {snap.demo && <span className="tag warm">演示数据试算</span>}
           </div>
           <p>
             {mainReason}
@@ -479,39 +555,46 @@ function Result({ p, quotes, onSave, setStep, notify }) {
               </article>
             ))}
           </div>
-          <div className="coverage-grid">
-            <div>
-              <h3>已获优速通覆盖</h3>
-              <p>
-                {desired
-                  .filter((id) => r.coverage[id] > 0)
-                  .map(
-                    (id) =>
-                      rideName(id) + "（" + r.coverage[id] + "/" + n + " 人）",
-                  )
-                  .join("、") || "无"}
-              </p>
+          {desired.length > 0 && (
+            <div className="coverage-grid">
+              <div>
+                <h3>已获优速通覆盖</h3>
+                <p>
+                  {desired
+                    .filter((id) => r.coverage[id] > 0)
+                    .map(
+                      (id) =>
+                        rideName(id) +
+                        "（" +
+                        r.coverage[id] +
+                        "/" +
+                        n +
+                        " 人）",
+                    )
+                    .join("、") || "无"}
+                </p>
+              </div>
+              <div>
+                <h3>未购买优速通的心愿项目</h3>
+                <p>
+                  {desired
+                    .filter((id) => (r.coverage[id] || 0) < n)
+                    .map(
+                      (id) =>
+                        rideName(id) +
+                        "（" +
+                        (n - (r.coverage[id] || 0)) +
+                        " 人）",
+                    )
+                    .join("、") ||
+                    (desired.length ? "全员心愿已覆盖" : "尚未选择心愿项目")}
+                </p>
+              </div>
             </div>
-            <div>
-              <h3>尚未覆盖的心愿</h3>
-              <p>
-                {desired
-                  .filter((id) => (r.coverage[id] || 0) < n)
-                  .map(
-                    (id) =>
-                      rideName(id) +
-                      "（" +
-                      (n - (r.coverage[id] || 0)) +
-                      " 人）",
-                  )
-                  .join("、") ||
-                  (desired.length ? "全员心愿已覆盖" : "尚未选择心愿项目")}
-              </p>
-            </div>
-          </div>
+          )}
           <p className="notice">
             <ShieldCheck size={17} />
-            优速通覆盖的是优先通行权益。实际能体验的项目取决于开放情况、身高限制及现场安排。
+            未购买优速通并不代表不能游玩，实际体验以项目开放情况及现场安排为准。
           </p>
           <div className="form-actions">
             <LinkBtn to="compare" className="plain">
@@ -547,6 +630,14 @@ function Result({ p, quotes, onSave, setStep, notify }) {
           </button>
         </div>
       )}
+      {!demo && (
+        <QuoteStatus
+          plan={p}
+          quotes={quotes}
+          confirmedTrip={true}
+          setDemo={setDemo}
+        />
+      )}
       {p.visits > 1 && (
         <div className="bottom-action">
           <span>未来一年预计到访 {p.visits} 次，可和年卡成本再比一次。</span>
@@ -567,7 +658,6 @@ export default function Wizard({
   quotes,
   demo,
   setDemo,
-  owned,
   onSave,
   notify,
 }) {
@@ -576,7 +666,12 @@ export default function Wizard({
       setStep(s);
       window.scrollTo({ top: 0, behavior: "instant" });
     };
-  const current = step > 1 && !tripValid(p) ? 1 : step;
+  const needsTrip = !tripValid(p) || (!demo && !tripConfirmed(p));
+  const current = step > 1 && needsTrip ? 1 : step;
+  const effectivePlan = React.useMemo(
+    () => (p.wishSkipped ? { ...p, priorities: {} } : p),
+    [p],
+  );
   return (
     <main className="container subpage">
       <Head
@@ -584,38 +679,60 @@ export default function Wizard({
         sub="从你的行程和心愿出发，算出适合同行伙伴的购票组合。"
         icon={Ticket}
       />
-      <nav className="steps" aria-label="计算步骤">
-        {stepNames.map((s, i) => (
-          <button
-            key={s}
-            className={
-              i + 1 === current ? "active" : i + 1 < current ? "done" : ""
-            }
-            disabled={i > 0 && !tripValid(p)}
-            onClick={() => move(i + 1)}
-          >
-            <i>{i + 1 < current ? <Check size={15} /> : i + 1}</i>
-            {s}
-          </button>
-        ))}
-      </nav>
-      {current === 1 ? (
-        <TripForm p={p} update={update} next={() => move(2)} />
-      ) : current === 2 ? (
-        <WishList
-          p={p}
-          update={update}
-          back={() => move(1)}
-          next={() => move(3)}
-        />
-      ) : current === 3 ? (
-        <Preference
-          {...{ p, update, demo, setDemo, owned }}
-          back={() => move(2)}
-          next={() => move(4)}
-        />
+      {current === 0 ? (
+        <TicketGuide onNext={() => move(1)} />
       ) : (
-        <Result p={p} {...{ quotes, onSave, notify }} setStep={move} />
+        <>
+          <div className="wizard-source">
+            <ModeSwitch {...{ demo, setDemo }} />
+            {current === 1 && !demo && !tripConfirmed(p) && (
+              <p>请确认下方日期、人数和预算，精准比价将使用这份行程。</p>
+            )}
+          </div>
+          <nav className="steps" aria-label="计算步骤">
+            {stepNames.map((s, i) => (
+              <button
+                key={s}
+                className={
+                  i + 1 === current ? "active" : i + 1 < current ? "done" : ""
+                }
+                disabled={i > 0 && needsTrip}
+                onClick={() => move(i + 1)}
+              >
+                <i>{i + 1 < current ? <Check size={15} /> : i + 1}</i>
+                {s}
+              </button>
+            ))}
+          </nav>
+          {current === 1 ? (
+            <TripForm
+              p={p}
+              update={update}
+              returnToResult={step === 4}
+              next={() => move(step === 4 ? 4 : 2)}
+            />
+          ) : current === 2 ? (
+            <WishList
+              p={p}
+              update={update}
+              back={() => move(1)}
+              next={() => move(3)}
+            />
+          ) : current === 3 ? (
+            <Preference
+              {...{ p, update, demo }}
+              back={() => move(2)}
+              next={() => move(4)}
+            />
+          ) : (
+            <Result
+              key={JSON.stringify([demo, effectivePlan, quotes])}
+              p={effectivePlan}
+              {...{ quotes, onSave, notify, demo, setDemo }}
+              setStep={move}
+            />
+          )}
+        </>
       )}
     </main>
   );

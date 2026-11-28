@@ -238,3 +238,26 @@ export const passes = [
     source: base + "tickets-offers",
   },
 ];
+
+export const guestGuidance = {
+  adult: {
+    text: "购票当日 12 至 64 周岁适用标准门票。",
+    url: base + "terms-conditions",
+  },
+  child: {
+    text: "购票当日 3 至 11 周岁可选儿童票。入园日未满 3 周岁可免票，请携带年龄证明。",
+    url: base + "contact/faq",
+  },
+  senior: {
+    text: "购票当日已满 65 周岁可选长者票。",
+    url: base + "terms-conditions",
+  },
+  accessible: {
+    text: "持政府或官方机构签发的有效残障证件，可到主入口售票处购买优惠门票。",
+    url: base + "terms-conditions",
+  },
+  student: {
+    text: "大学生年卡须核验学籍。单日票是否有学生优惠，请核对所购商品。",
+    url: base + "tickets-offers",
+  },
+};

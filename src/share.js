@@ -26,7 +26,9 @@ export async function downloadCard(snapshot) {
     true,
   );
   paragraph(
-    s.demo ? "含演示报价 · 请以实际购买页为准" : "根据已确认的个人报价计算",
+    s.demo
+      ? "演示试算 · 非实时售价"
+      : "根据用户确认的实际报价计算 · 限当前有效报价",
     24,
     false,
     "#806038",

@@ -50,6 +50,8 @@ export function blankQuote() {
     price: "",
     channel: "其他渠道",
     entry: "unknown",
+    template: "custom",
+    dateRule: "unknown",
     audience: "all",
     people: 1,
     duration: 1,
@@ -153,9 +155,90 @@ export function demoQuotes() {
     .sort((a, b) => displayOrder.indexOf(a.id) - displayOrder.indexOf(b.id));
 }
 // A future authorized provider can supply the same normalized quote objects.
-export function activeQuotes(owned, includeDemo) {
-  return [...owned, ...(includeDemo ? demoQuotes() : [])];
+export function activeQuotes(owned, demo, examples = []) {
+  if (demo) return [...examples.filter((q) => q.demo), ...demoQuotes()];
+  return owned.filter((q) => !q.demo && q.origin !== "example");
 }
+export function tripConfirmed(plan) {
+  return !!plan.confirmedTrip && plan.confirmedTrip === contextKey(plan);
+}
+export const noWishes =
+  "本次将优先比较入园成本。若希望获得更个性化的优速通建议，可以随时补充心愿项目。";
+export const productTemplates = {
+  day: "普通一日门票",
+  multi: "多日门票",
+  single: "单项优速通",
+  bundle3: "门票＋3项优速通",
+  bundle5: "门票＋5项优速通",
+  express: "其他优速通产品",
+  custom: "自定义套餐",
+};
+export function applyTemplate(q, template) {
+  if (template === "custom") return { ...q, template, confirmed: false };
+  const combined = template === "bundle3" || template === "bundle5";
+  return {
+    ...q,
+    template,
+    confirmed: false,
+    entry: ["single", "express"].includes(template) ? "no" : "yes",
+    duration: template === "multi" ? Math.max(2, q.duration || 1) : 1,
+    fixed: template === "single" && q.fixed.length === 1 ? [...q.fixed] : [],
+    groups: combined
+      ? [
+          { ids: [...bundleGroups.popular], limit: 2 },
+          {
+            ids: [...bundleGroups.classic],
+            limit: template === "bundle3" ? 1 : 3,
+          },
+        ]
+      : [],
+  };
+}
+export function ruleProblem(q) {
+  if (q.entry !== "yes" && q.entry !== "no") return "入园权益待确认";
+  if (
+    !Number.isInteger(+q.people) ||
+    +q.people < 1 ||
+    !Number.isInteger(+q.duration) ||
+    +q.duration < 1 ||
+    +q.duration > 3
+  )
+    return "每份人数或使用天数待确认";
+  if (
+    q.dateRule === "unknown" ||
+    (q.dateRule === "after" && !q.from) ||
+    (q.dateRule === "before" && !q.to) ||
+    (q.dateRule === "single" && (!q.from || q.from !== q.to)) ||
+    (q.dateRule === "range" && (!q.from || !q.to))
+  )
+    return "适用日期待确认";
+  if (q.from && q.to && q.from > q.to) return "日期区间无效";
+  if (
+    q.composition &&
+    (Object.values(q.composition).some((n) => !Number.isInteger(n) || n < 0) ||
+      Object.values(q.composition).reduce((a, b) => a + b, 0) !== +q.people)
+  )
+    return "套餐人数构成待确认";
+  if (
+    !Array.isArray(q.fixed) ||
+    !Array.isArray(q.groups) ||
+    q.groups.some(
+      (g) =>
+        !Array.isArray(g.ids) ||
+        !Number.isInteger(g.limit) ||
+        g.limit < 1 ||
+        g.limit > g.ids.length,
+    )
+  )
+    return "分组数量或项目待确认";
+  const rights = [...q.fixed, ...q.groups.flatMap((g) => g.ids)];
+  if (new Set(rights).size !== rights.length) return "同一项目的权益重复";
+  if (q.expressMentioned && q.template === "custom" && !rights.length)
+    return "截图提到优速通，请核对套餐类型与覆盖项目";
+  if (q.entry === "no" && !rights.length) return "优速通覆盖项目待确认";
+  return "";
+}
+
 export function eligibleGuest(q, type) {
   return (
     q.audience === "all" ||
@@ -184,7 +267,8 @@ export function contextKey(plan) {
 export function assessQuote(q, plan) {
   if (!plan.date || !Number.isFinite(Date.parse(plan.date)))
     return "请填写出行日期";
-  if (q.contextKey && q.contextKey !== contextKey(plan)) return "需要核实";
+  if (q.contextKey && q.contextKey !== contextKey(plan))
+    return "行程已变，优惠资格需重核";
   if (
     q.composition &&
     Object.entries(q.composition).some(
@@ -192,14 +276,11 @@ export function assessQuote(q, plan) {
     )
   )
     return "同行构成不符";
-  if (
-    !q.confirmed ||
-    q.entry === "unknown" ||
-    q.price === "" ||
-    !Number.isFinite(+q.price) ||
-    +q.price < 0
-  )
-    return "需要核实";
+  if (q.price === "" || !Number.isFinite(+q.price) || +q.price < 0)
+    return "整份实付价格待确认";
+  const problem = ruleProblem(q);
+  if (problem) return problem;
+  if (!q.confirmed) return "尚未确认商品条件";
   if (q.resident && !plan.resident) return "居住资格不符";
   if (
     Object.entries(plan.guests).reduce(

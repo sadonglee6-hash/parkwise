@@ -36,11 +36,12 @@ function App() {
   const [page, setPage] = useState(readRoute),
     [modal, setModal] = useState(""),
     [toast, setToast] = useState(""),
-    [step, setStep] = useLocal("step", 1);
+    [step, setStep] = useLocal("step", 0);
   const [plan, setPlan] = useLocal("plan", defaultPlan),
     [owned, setOwned] = useLocal("quotes", []),
     [demo, setDemo] = useLocal("demo", true),
-    [saved, setSaved] = useLocal("saved", []);
+    [saved, setSaved] = useLocal("saved", []),
+    [examples, setExamples] = useLocal("ocr-examples", []);
   useEffect(() => {
     const f = () => {
       setPage(readRoute());
@@ -61,16 +62,26 @@ function App() {
     return () => clearTimeout(t);
   }, [toast]);
   const addQuote = (q) => {
-    setOwned((prev) => [...prev.filter((p) => p.id !== q.id), q]);
-    if (!owned.length) setDemo(false);
+    const isExample = q.demo === true || q.origin === "example";
+    const save = isExample ? setExamples : setOwned;
+    save((prev) => [
+      ...prev.filter((old) => old.id !== q.id),
+      { ...q, demo: isExample },
+    ]);
+    setDemo(isExample);
   };
-  const quotes = React.useMemo(() => activeQuotes(owned, demo), [owned, demo]);
+  const quotes = React.useMemo(
+    () => activeQuotes(owned, demo, examples),
+    [owned, demo, examples],
+  );
   const shared = {
     plan,
     setPlan,
     quotes,
     owned,
     setOwned,
+    examples,
+    setExamples,
     demo,
     setDemo,
     addQuote,
@@ -108,7 +119,15 @@ function App() {
         </div>
       </header>
       {page === "home" ? (
-        <Home savedCount={saved.length} openSaved={() => setModal("saved")} />
+        <Home
+          begin={() => {
+            setStep(0);
+            setDemo(true);
+          }}
+          compare={() => setDemo(false)}
+          savedCount={saved.length}
+          openSaved={() => setModal("saved")}
+        />
       ) : page === "smart" ? (
         <Wizard
           {...shared}
@@ -147,7 +166,7 @@ function App() {
       {modal === "about" && (
         <Modal title="数据与说明" onClose={() => setModal("")}>
           <p>
-            ParkWise
+            ParkWise 2.0
             是独立的非官方购票决策工具。项目资料参考北京环球度假区公开说明。演示报价用于试算，实际支付金额、可用日期和权益由购买页确认。
           </p>
           <h3>官方资料</h3>
@@ -160,7 +179,7 @@ function App() {
           </div>
           <h3>你的数据</h3>
           <p>
-            行程、已确认的报价及保存的方案保存在当前浏览器。截图和识别原文仅在本次识别期间使用，识别在设备上完成。
+            行程、报价草稿及已保存的方案保存在当前浏览器。截图和识别原文仅在本次识别期间使用，识别在设备上完成。
           </p>
         </Modal>
       )}
@@ -187,7 +206,9 @@ function App() {
                 <div>
                   <small>
                     {s.date} · {s.count} 人 · {s.days} 天
-                    {s.demo ? " · 含演示报价" : ""}
+                    {s.demo
+                      ? " · 演示试算 · 非实时售价"
+                      : " · 已确认的个人报价"}
                   </small>
                   <h3>
                     {s.title} <em>{money(s.total)}</em>

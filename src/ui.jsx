@@ -101,11 +101,15 @@ export function Modal({ title, children, onClose, wide = false }) {
   );
 }
 export function Field({ label, children, hint }) {
+  const id = useId();
   return (
     <label className="field">
-      <span>{label}</span>
-      {children}
-      {hint && <small>{hint}</small>}
+      <span id={id + "-label"}>{label}</span>
+      {React.cloneElement(children, {
+        "aria-labelledby": id + "-label",
+        "aria-describedby": hint ? id + "-hint" : undefined,
+      })}
+      {hint && <small id={id + "-hint"}>{hint}</small>}
     </label>
   );
 }

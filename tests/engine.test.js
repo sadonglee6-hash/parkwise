@@ -138,10 +138,11 @@ test("年卡票价回本、同价临界与零输入", () => {
   assert.equal(annualCost(3, 400, 1000).saving, 200);
   assert.equal(annualCost(3, 0, 1200), null);
 });
-test("识别失败或多个候选价格时保留空值，有实付标记时提取实付", () => {
+test("识别失败或多个候选价格时保留空值，单一实付标记才预填", () => {
   assert.equal(parseTicket("").price, "");
   assert.equal(parseTicket("价格 ¥399 / ¥559").price, "");
-  assert.equal(parseTicket("原价 ¥500 实付 ¥399").price, 399);
+  assert.equal(parseTicket("原价 ¥500 实付 ¥399").price, "");
+  assert.equal(parseTicket("实付 ¥399").price, 399);
   assert.equal(parseTicket("仅优速通 不含门票").entry, "no");
   assert.equal(parseTicket("单日门票").confirmed, false);
 });

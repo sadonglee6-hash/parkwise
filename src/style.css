@@ -2049,3 +2049,415 @@ summary {
     background-position: right bottom -2px;
   }
 }
+
+/* Two paths share the original illustrated ticket and palette. */
+.entry-paths {
+  display: flex;
+  gap: 22px;
+  margin-top: 20px;
+  align-items: stretch;
+}
+.entry-paths > div {
+  min-width: 0;
+}
+.entry-paths > div + div {
+  border-left: 1px dashed #9d9d7a75;
+  padding-left: 22px;
+}
+.entry-paths strong {
+  font-size: 15px;
+  color: #fff7df;
+}
+.entry-paths p {
+  font-size: 12px;
+  color: #cfddd2;
+  margin: 4px 0 12px;
+  letter-spacing: 0;
+}
+.guide-grid,
+.health-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.guide-grid article {
+  padding: 16px;
+  background: #f2f2e8;
+  border-radius: 8px;
+}
+.guide-grid h3 {
+  margin: 9px 0 5px;
+}
+.guide-grid p,
+.quote-health > p {
+  font-size: 14px;
+}
+.ticket-guide .notice {
+  margin-top: 16px;
+}
+.wizard-source {
+  margin-bottom: 14px;
+}
+.wizard-source > p {
+  font-size: 14px;
+  margin: 7px 0;
+}
+.mode-selector {
+  display: inline-flex;
+  border: 1px solid #c7d1c3;
+  background: #f1f2e9;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 9px;
+}
+.mode-selector button {
+  padding: 6px 14px;
+  min-height: 44px;
+  border-radius: 6px;
+  text-align: left;
+}
+.mode-selector b,
+.mode-selector small {
+  display: block;
+}
+.mode-selector b {
+  font-size: 14px;
+}
+.mode-selector small {
+  font-size: 12px;
+}
+.mode-selector .selected {
+  background: #244d47;
+  color: #fff9eb;
+}
+.mode-selector .selected small {
+  color: #e3eadb;
+}
+.source-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin: 10px 0 16px;
+  border-radius: 7px;
+  border-left: 4px solid #a77b30;
+  background: #f6edd4;
+  color: #654c27;
+}
+.source-banner.actual {
+  background: #e8f1e8;
+  border-color: #42755f;
+  color: #254c3a;
+}
+.source-banner b {
+  font-size: 15px;
+}
+.source-banner span {
+  font-size: 13px;
+}
+.guest-help {
+  display: block;
+  max-width: 46ch;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.guestgrid > div {
+  gap: 16px;
+}
+.guestgrid .stepper {
+  flex-shrink: 0;
+}
+.budget-shortcuts,
+.health-actions,
+.scan-alternatives,
+.sample-picker,
+.price-evidence > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.budget-shortcuts {
+  font-size: 13px;
+  margin-top: 12px;
+}
+.budget-shortcuts button,
+.price-evidence button {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 6px 10px;
+  background: var(--card);
+}
+.budget-shortcuts [aria-pressed="true"],
+.price-evidence [aria-pressed="true"] {
+  background: #dfebdd;
+  border-color: #6e8e7c;
+}
+.budget-shortcuts b {
+  margin-left: auto;
+}
+.wish-skip,
+.template-review,
+.price-evidence {
+  background: #f1f3e9;
+  padding: 12px 14px;
+  border-radius: 7px;
+  margin: 12px 0;
+}
+.wish-skip p,
+.template-review p,
+.price-evidence p {
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+.wish-skip .btn {
+  font-size: 13px;
+}
+.quote-health {
+  margin: 16px 0;
+}
+.quote-health h2 {
+  font-size: 21px;
+}
+.quote-health p {
+  margin: 6px 0;
+}
+.health-grid {
+  margin: 12px 0;
+  gap: 8px;
+}
+.health-grid div {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.health-grid dt {
+  font-size: 13px;
+  font-weight: 600;
+}
+.health-grid dd {
+  margin: 3px 0;
+  font-size: 13px;
+  color: #52675a;
+}
+.health-actions {
+  margin-top: 12px;
+}
+.exclusions,
+.gaps,
+.exclusions ul {
+  font-size: 13px;
+}
+.gaps {
+  padding-left: 18px;
+  color: #785626;
+}
+.resultgrid.merged {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.result-ticket .row {
+  flex-wrap: wrap;
+}
+.scan-alternatives {
+  justify-content: space-between;
+  margin: 10px 0;
+}
+.sample-picker > p {
+  width: 100%;
+  font-size: 13px;
+}
+.sample-picker button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.sample-picker img {
+  width: 30px;
+  height: 36px;
+  object-fit: cover;
+}
+.edit-form > .evidence-bar {
+  background: #f5f4ea;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 0 8px;
+}
+.evidence-bar summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.evidence-bar summary img {
+  width: 34px;
+  height: 33px;
+  object-fit: cover;
+}
+.edit-form > .advanced-fields {
+  margin: 15px 0;
+}
+.advanced-fields > summary {
+  padding: 6px 0;
+  font-weight: 600;
+}
+.advanced-fields > .fields {
+  margin: 13px 0;
+}
+.price-evidence button {
+  font-size: 13px;
+}
+.price-evidence button:disabled {
+  opacity: 0.8;
+  color: #655e52;
+  background: #eeeae0;
+}
+.edit-form .form-actions {
+  background: var(--card);
+}
+@media (max-width: 760px) {
+  .entry-paths {
+    display: grid;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .entry-paths > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 7px;
+    align-items: center;
+  }
+  .entry-paths > div + div {
+    border: 0;
+    padding: 0;
+  }
+  .entry-paths .btn {
+    grid-column: 2;
+    grid-row: 1/3;
+    padding: 9px 8px;
+    gap: 4px;
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .entry-paths .btn svg {
+    width: 14px;
+  }
+  .entry-paths .btn svg:last-child:not(:first-child) {
+    display: none;
+  }
+  .entry-paths strong {
+    font-size: 13px;
+  }
+  .entry-paths p {
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 3px 0 0;
+  }
+  .hero-content {
+    padding-right: 29px;
+    padding-bottom: 148px;
+  }
+  .hero-art {
+    background-size: auto 44%;
+  }
+  .guide-grid,
+  .health-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .guide-grid article {
+    padding: 12px;
+  }
+  .guide-grid p,
+  .guest-help,
+  .field,
+  .muted,
+  .ride-meta,
+  .ride-facts,
+  .ridecard p,
+  .privacy,
+  .check,
+  .dataset,
+  .status,
+  .tag,
+  .steps button {
+    font-size: 12px;
+  }
+  .guestgrid {
+    grid-template-columns: 1fr;
+  }
+  .guest-help {
+    font-size: 13px;
+  }
+  .guestgrid .stepper button {
+    width: 38px;
+    height: 42px;
+  }
+  .budget-shortcuts b {
+    width: 100%;
+    margin: 0;
+  }
+  .budget-shortcuts button,
+  .tabs button,
+  .priority-tabs button,
+  .btn,
+  .edit-form summary,
+  .edit-form .iconbtn {
+    min-height: 44px;
+  }
+  .priority-tabs button,
+  .tabs button {
+    font-size: 12px;
+  }
+  .wizard-panel > .form-actions {
+    position: sticky;
+    bottom: calc(59px + env(safe-area-inset-bottom, 0px));
+    background: var(--card);
+    padding: 10px 0;
+    z-index: 2;
+  }
+  .edit-form .form-actions {
+    position: sticky;
+    bottom: 0;
+    padding: 10px 0;
+    z-index: 3;
+  }
+  .modal {
+    scroll-padding-block: 65px;
+  }
+  .evidence-bar .ocr-evidence {
+    grid-template-columns: 1fr 1fr;
+    max-height: 28dvh;
+    overflow: auto;
+  }
+  .evidence-bar .ocr-evidence img,
+  .evidence-bar .ocr-evidence pre {
+    max-height: 26dvh;
+  }
+  .evidence-bar summary {
+    min-height: 40px;
+  }
+  .source-banner {
+    gap: 3px;
+  }
+  .source-banner span {
+    width: 100%;
+  }
+  .advanced-fields summary {
+    font-size: 14px;
+  }
+  .mobile-nav a {
+    min-height: 42px;
+    font-size: 11px;
+  }
+  .subpage {
+    padding-bottom: 14px;
+  }
+  .footer {
+    padding-bottom: calc(85px + env(safe-area-inset-bottom, 0px));
+  }
+  .toolcopy p {
+    font-size: 13px;
+  }
+}

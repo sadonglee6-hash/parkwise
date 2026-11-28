@@ -6,7 +6,6 @@ import {
   Pencil,
   Trash2,
   ArrowRight,
-  Scale,
 } from "lucide-react";
 import { Head, LinkBtn, Modal } from "./ui.jsx";
 import QuoteEditor from "./QuoteEditor.jsx";
@@ -16,25 +15,21 @@ import {
   money,
   countGuests,
   guestTypes,
+  tripConfirmed,
+  applyTemplate,
 } from "./data.js";
+import QuoteStatus, { ModeSwitch, SourceNotice } from "./QuoteStatus.jsx";
 import { rides } from "./catalog.js";
 export const rideName = (id) =>
   rides.find((r) => r.id === id)?.name.replace("™", "") || id;
-export function Dataset({ demo, setDemo, owned }) {
-  return (
-    <label className="dataset">
-      <input
-        type="checkbox"
-        checked={demo}
-        onChange={(e) => setDemo(e.target.checked)}
-      />
-      使用演示报价 <small>可试算，非实时售价</small>
-    </label>
-  );
-}
 function QuoteCard({ q, plan, onEdit, onDelete }) {
-  const status = assessQuote(q, plan);
-  const wishes = Object.keys(plan.priorities).filter(
+  const status =
+    q.demo || tripConfirmed(plan)
+      ? assessQuote(q, plan)
+      : q.confirmed
+        ? "待确认行程"
+        : "需要核实";
+  const wishes = Object.keys(plan.wishSkipped ? {} : plan.priorities).filter(
     (id) => plan.priorities[id] > 0,
   );
   const match =
@@ -48,14 +43,21 @@ function QuoteCard({ q, plan, onEdit, onDelete }) {
   return (
     <article className="quote-card">
       <div className="row between">
-        <span className="tag">{q.demo ? "演示报价" : q.channel}</span>
+        <span className="tag">
+          {q.origin === "example"
+            ? "截图示例"
+            : q.demo
+              ? "演示报价"
+              : q.channel}
+        </span>
         <span className={"status " + (status === "可参与计算" ? "ok" : "")}>
           {status}
         </span>
       </div>
       <h3>{q.name}</h3>
       <div className="price">
-        {money(q.price)} <small>/ {q.people} 人份</small>
+        {q.price === "" ? "价格待确认" : money(q.price)}{" "}
+        <small>/ {q.people ? q.people + " 人份" : "人数待确认"}</small>
       </div>
       <dl>
         <dt>入园</dt>
@@ -68,9 +70,11 @@ function QuoteCard({ q, plan, onEdit, onDelete }) {
         </dd>
         <dt>适用日期</dt>
         <dd>
-          {q.from || q.to
-            ? (q.from || "不限") + " 至 " + (q.to || "不限")
-            : "无日期区间限制"}{" "}
+          {q.dateRule === "unknown"
+            ? "待确认"
+            : q.from || q.to
+              ? (q.from || "不限") + " 至 " + (q.to || "不限")
+              : "无日期区间限制"}{" "}
           ·{" "}
           {{ any: "全周", weekday: "周一至周五", weekend: "周末" }[q.calendar]}
         </dd>
@@ -111,7 +115,7 @@ function QuoteCard({ q, plan, onEdit, onDelete }) {
           </p>
         ))}
       </details>
-      {!q.demo && (
+      {(!q.demo || q.origin === "example") && (
         <div className="quote-actions">
           <button onClick={onEdit}>
             <Pencil size={14} />
@@ -131,13 +135,20 @@ export default function Compare({
   quotes,
   owned,
   setOwned,
+  setExamples,
   addQuote,
   demo,
   setDemo,
   setStep,
   notify,
 }) {
-  const [editor, setEditor] = useState(null),
+  const [editor, setEditor] = useState(() =>
+      location.hash === "#compare/add-entry"
+        ? applyTemplate(blankQuote(), "day")
+        : location.hash === "#compare/add"
+          ? blankQuote()
+          : null,
+    ),
     [remove, setRemove] = useState(null),
     [visible, setVisible] = useState(3);
   return (
@@ -150,11 +161,18 @@ export default function Compare({
       <div className="panel comparison-top">
         <div>
           <h3>
-            我的报价 <small>{owned.length} 份</small>
+            {demo ? "演示报价" : "我的报价"} <small>{quotes.length} 份</small>
           </h3>
           <p>
-            当前行程 · {plan.date} 入园 · {countGuests(plan)} 人 · {plan.days}{" "}
-            天
+            {tripConfirmed(plan)
+              ? "当前行程 · " +
+                plan.date +
+                " · " +
+                countGuests(plan) +
+                " 人 · " +
+                plan.days +
+                " 天"
+              : "尚未确认出行日期及人数"}
           </p>
         </div>
         <div className="row">
@@ -172,11 +190,21 @@ export default function Compare({
         </div>
       </div>
       <div className="compare-toolbar">
-        <Dataset {...{ demo, setDemo, owned }} />
+        <ModeSwitch {...{ demo, setDemo }} />
         <LinkBtn to="smart" onClick={() => setStep(1)} className="plain">
           修改出行计划 <ArrowRight size={14} />
         </LinkBtn>
       </div>
+      <SourceNotice demo={demo} />
+      {!demo && (
+        <QuoteStatus
+          plan={plan}
+          quotes={quotes}
+          confirmedTrip={tripConfirmed(plan)}
+          setDemo={setDemo}
+          onAdd={() => setEditor(applyTemplate(blankQuote(), "day"))}
+        />
+      )}
       {quotes.length ? (
         <>
           <div className="compare-grid">
@@ -199,13 +227,7 @@ export default function Compare({
             </button>
           )}
         </>
-      ) : (
-        <div className="panel empty">
-          <Scale size={36} />
-          <h3>添加第一份报价</h3>
-          <p>可以录入商品页的价格与权益，也可以上传购票截图。</p>
-        </div>
-      )}
+      ) : null}
       <div className="bottom-action">
         <div>
           <b>组合后，哪种买法更合适？</b>
@@ -238,7 +260,9 @@ export default function Compare({
             <button
               className="btn primary"
               onClick={() => {
-                setOwned((old) => old.filter((q) => q.id !== remove.id));
+                (remove.demo ? setExamples : setOwned)((old) =>
+                  old.filter((q) => q.id !== remove.id),
+                );
                 setRemove(null);
                 notify("报价已删除");
               }}

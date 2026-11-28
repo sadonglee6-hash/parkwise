@@ -8,12 +8,47 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Head, LinkBtn } from "./ui.jsx";
-import { parseTicket } from "./ocr.js";
-import { blankQuote } from "./data.js";
+import { parseTicket, priceCandidates } from "./ocr.js";
+
 import QuoteEditor from "./QuoteEditor.jsx";
-export default function Scan({ addQuote, notify, setStep, plan }) {
+const samples = [
+  {
+    file: "day-ticket.png",
+    name: "普通一日门票示例",
+    size: 72629,
+    hash: "e5550d14623eabb00d45f02ff61622836ea50b80ee76cf5b8e797a07718a8a48",
+  },
+  {
+    file: "express-bundle.png",
+    name: "门票＋3项优速通示例",
+    size: 168227,
+    hash: "99669f961bc81a820d9d5bbb58594d0d28fe865e49a42dba7923adfadab16346",
+  },
+];
+async function isSampleFile(file) {
+  const possible = samples.filter((s) => s.size === file.size);
+  if (!possible.length || !crypto.subtle) return false;
+  const bytes = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", await file.arrayBuffer()),
+  );
+  return possible.some(
+    (s) =>
+      s.hash ===
+      Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""),
+  );
+}
+export default function Scan({
+  addQuote,
+  notify,
+  setStep,
+  plan,
+  demo,
+  setDemo,
+}) {
   const [items, setItems] = useState([]),
     [edit, setEdit] = useState(null),
+    [showSamples, setShowSamples] = useState(false),
+    [sampleLoading, setSampleLoading] = useState(false),
     [busy, setBusy] = useState(false),
     [drag, setDrag] = useState(false),
     [message, setMessage] = useState("");
@@ -36,7 +71,27 @@ export default function Scan({ addQuote, notify, setStep, plan }) {
     if (live.current)
       setItems((old) => old.map((x) => (x.id === id ? { ...x, ...data } : x)));
   };
-  async function read(files) {
+  async function trySample(s) {
+    if (running.current || sampleLoading) return;
+    setSampleLoading(true);
+    try {
+      const response = await fetch(
+        new URL("./examples/" + s.file, document.baseURI),
+      );
+      if (!response.ok) throw Error();
+      const blob = await response.blob();
+      if (live.current)
+        await read(
+          [new File([blob], s.name + ".png", { type: "image/png" })],
+          true,
+        );
+    } catch {
+      if (live.current) setMessage("示例暂未加载成功，请重试。");
+    } finally {
+      if (live.current) setSampleLoading(false);
+    }
+  }
+  async function read(files, example = false) {
     if (running.current || !files.length) return;
     const list = Array.from(files),
       valid = list.filter(
@@ -53,17 +108,21 @@ export default function Scan({ addQuote, notify, setStep, plan }) {
     if (!valid.length) return;
     running.current = true;
     setBusy(true);
-    const batch = valid.map((f) => {
-      const preview = URL.createObjectURL(f);
-      urls.current.push(preview);
-      return {
-        id: crypto.randomUUID(),
-        file: f,
-        preview,
-        status: "等待识别",
-        progress: 0,
-      };
-    });
+    const batch = await Promise.all(
+      valid.map(async (f) => {
+        const preview = URL.createObjectURL(f);
+        urls.current.push(preview);
+        return {
+          id: crypto.randomUUID(),
+          file: f,
+          example: example || (await isSampleFile(f)),
+          preview,
+          status: "等待识别",
+          progress: 0,
+        };
+      }),
+    );
+    if (!live.current) return;
     setItems((old) => [...old, ...batch]);
     let activeId = batch[0].id,
       worker,
@@ -124,6 +183,10 @@ export default function Scan({ addQuote, notify, setStep, plan }) {
           patch(x.id, {
             status: raw.trim() ? "待核对" : "未识别到文字",
             progress: 100,
+            example:
+              x.example ||
+              /演示示例|虚构商品与价格/.test(raw.replace(/\s/g, "")),
+            candidates: priceCandidates(raw),
             text: raw,
             draft,
           });
@@ -131,7 +194,7 @@ export default function Scan({ addQuote, notify, setStep, plan }) {
           clearTimeout(timeout);
           patch(x.id, {
             status: "识别失败，可手动填写",
-            draft: blankQuote(),
+            draft: parseTicket(""),
             text: "",
           });
         }
@@ -140,7 +203,7 @@ export default function Scan({ addQuote, notify, setStep, plan }) {
       for (const x of batch)
         patch(x.id, {
           status: "识别失败，可手动填写",
-          draft: blankQuote(),
+          draft: parseTicket(""),
           text: "",
         });
     } finally {
@@ -183,7 +246,7 @@ export default function Scan({ addQuote, notify, setStep, plan }) {
             <p>拖动截图到这里，或从相册中选择多张图片。</p>
             <button
               className="btn primary"
-              disabled={busy}
+              disabled={busy || sampleLoading}
               onClick={() => input.current.click()}
             >
               <UploadCloud size={17} />
@@ -202,6 +265,39 @@ export default function Scan({ addQuote, notify, setStep, plan }) {
               }}
             />
           </div>
+          <div className="scan-alternatives">
+            <LinkBtn
+              to="compare/add"
+              className="plain"
+              onClick={() => setDemo(false)}
+            >
+              手动录入报价 <ArrowRight size={14} />
+            </LinkBtn>
+            <button
+              className="btn plain"
+              aria-expanded={showSamples}
+              onClick={() => setShowSamples(!showSamples)}
+            >
+              没有购票截图？试试示例。
+            </button>
+          </div>
+          {showSamples && (
+            <div className="sample-picker">
+              <p>演示示例 · 两张虚构商品截图会经过同一套本地 OCR 流程。</p>
+              {samples.map((s) => (
+                <button
+                  key={s.file}
+                  type="button"
+                  disabled={busy || sampleLoading}
+                  onClick={() => trySample(s)}
+                >
+                  <img src={"./examples/" + s.file} alt="" />
+                  <span>{s.name}</span>
+                  <ScanLine size={16} />
+                </button>
+              ))}
+            </div>
+          )}
           {message && (
             <p className="error" role="alert">
               {message}
@@ -232,6 +328,7 @@ export default function Scan({ addQuote, notify, setStep, plan }) {
               <img src={x.preview} alt="已选截图缩略图" />
               <div className="scan-state">
                 <b>{x.file.name}</b>
+                {x.example && <span className="tag warm">演示示例</span>}
                 <small>
                   {x.imported ? "已导入" : x.status}{" "}
                   {x.status === "正在识别" && x.progress + "%"}
@@ -259,7 +356,7 @@ export default function Scan({ addQuote, notify, setStep, plan }) {
               查看套餐比价
             </LinkBtn>
             <LinkBtn to="smart" onClick={() => setStep(4)} className="primary">
-              计算购票方案
+              {demo ? "查看演示试算" : "计算购票方案"}
               <ArrowRight size={16} />
             </LinkBtn>
           </div>
@@ -274,7 +371,7 @@ export default function Scan({ addQuote, notify, setStep, plan }) {
           onSave={(q) => {
             addQuote(q);
             patch(edit.id, { imported: true });
-            notify("已导入套餐比价");
+            notify(q.demo ? "示例已导入快速试算" : "个人报价已导入精准比价");
           }}
         />
       )}
