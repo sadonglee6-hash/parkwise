@@ -1,0 +1,5 @@
+Chinese Simplified and English Tesseract trained data
+Upstream models: https://github.com/tesseract-ocr/tessdata_best
+Model license: Apache License 2.0. Full text is included in ../ocr/tesseract-LICENSE.txt.
+Browser distribution: https://github.com/naptha/tessdata
+The @tesseract.js-data packaging declares the MIT License.
