@@ -51,6 +51,8 @@ export function blankQuote() {
   return {
     id: crypto.randomUUID(),
     name: "",
+    productUrl: "",
+    expressPeople: "",
     price: "",
     channel: "",
     entry: "unknown",
@@ -258,6 +260,14 @@ export function ruleProblem(q) {
   )
     return "分组数量或项目待确认";
   const rights = [...q.fixed, ...q.groups.flatMap((g) => g.ids)];
+  if (
+    rights.length &&
+    +q.people > 1 &&
+    (!Number.isInteger(+q.expressPeople) ||
+      +q.expressPeople < 1 ||
+      +q.expressPeople > +q.people)
+  )
+    return "每份优速通适用人数待核实";
   if (new Set(rights).size !== rights.length) return "同一项目的权益重复";
   if (q.expressMentioned && q.template === "custom" && !rights.length)
     return "截图提到优速通，请核对套餐类型与覆盖项目";

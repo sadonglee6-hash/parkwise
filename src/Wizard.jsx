@@ -5,45 +5,25 @@ import {
   SlidersHorizontal,
   Check,
   ArrowLeft,
-  ArrowRight,
   Wallet,
   Scale,
   Sparkles,
-  Bookmark,
-  Download,
-  RotateCcw,
-  ChevronRight,
-  ShieldCheck,
 } from "lucide-react";
-import {
-  Head,
-  Field,
-  Next,
-  Stepper,
-  SourceLink,
-  LinkBtn,
-  tripValid,
-} from "./ui.jsx";
-import { rideName } from "./Compare.jsx";
+import { Head, Field, Next, Stepper, SourceLink, tripValid } from "./ui.jsx";
+import Results from "./Results.jsx";
 import WishAtlas from "./WishAtlas.jsx";
-import { planInterestReason } from "./interests.js";
 import TicketGuide from "./TicketGuide.jsx";
-import QuoteStatus, { ModeSwitch, SourceNotice } from "./QuoteStatus.jsx";
-import { groupResults } from "./diagnosis.js";
+import { ModeSwitch } from "./QuoteStatus.jsx";
 import { guestGuidance } from "./catalog.js";
 import {
-  modes,
   preferences,
   guestTypes,
   localDay,
   money,
   countGuests,
-  assessQuote,
   tripConfirmed,
   contextKey,
-  noWishes,
 } from "./data.js";
-import { downloadCard } from "./share.js";
 const stepNames = ["出行计划", "心愿项目", "消费偏好", "购票方案"];
 function TripForm({ p, update, next, returnToResult }) {
   const guestN = countGuests(p);
@@ -113,11 +93,14 @@ function TripForm({ p, update, next, returnToResult }) {
           <input
             required
             type="number"
-            min="1"
-            max="20000"
-            step="1"
-            value={p.budget || ""}
-            onChange={(e) => update({ budget: Number(e.target.value) })}
+            min="0"
+            step="0.01"
+            value={p.budget ?? ""}
+            onChange={(e) =>
+              update({
+                budget: e.target.value === "" ? "" : Number(e.target.value),
+              })
+            }
           />
         </Field>
         <Field label="未来一年预计入园次数">
@@ -204,14 +187,14 @@ function Preference({ p, update, next, back, demo }) {
         <input
           aria-label="每人购票预算"
           type="range"
-          min="1"
+          min="0"
           max={Math.max(4000, p.budget)}
           step="1"
           value={p.budget}
           onChange={(e) => update({ budget: +e.target.value })}
         />
         <div className="scale">
-          <span>¥1</span>
+          <span>¥0</span>
           <span>{money(Math.max(4000, p.budget))}</span>
         </div>
       </div>
@@ -231,335 +214,6 @@ function Preference({ p, update, next, back, demo }) {
     </section>
   );
 }
-function Result({
-  p,
-  quotes,
-  onSave,
-  setStep,
-  notify,
-  demo,
-  setDemo,
-  onReview,
-}) {
-  const [data, setData] = useState(null),
-    [error, setError] = useState(""),
-    [attempt, setAttempt] = useState(0),
-    [sel, setSel] = useState(p.preference);
-  useEffect(() => {
-    setData(null);
-    setError("");
-    const worker = new Worker(new URL("./solver.worker.js", import.meta.url), {
-      type: "module",
-    });
-    worker.onmessage = ({ data }) => {
-      if (data.error) setError(data.error);
-      else setData(data.result);
-      worker.terminate();
-    };
-    worker.onerror = () => {
-      setError("计算模块加载失败，请重试。");
-      worker.terminate();
-    };
-    worker.postMessage({ plan: p, quotes });
-    return () => worker.terminate();
-  }, [p, quotes, attempt]);
-  if (error)
-    return (
-      <div className="panel empty">
-        <h2>暂时无法完成计算</h2>
-        <p>{error}</p>
-        <button
-          className="btn secondary"
-          onClick={() => setAttempt((a) => a + 1)}
-        >
-          重试计算
-        </button>
-        <LinkBtn to="compare" className="plain">
-          检查报价
-        </LinkBtn>
-      </div>
-    );
-  if (!data)
-    return (
-      <div className="panel empty" role="status">
-        <span className="spinner" />
-        <h3>正在组合门票与优速通…</h3>
-      </div>
-    );
-  if (!data[0])
-    return (
-      <>
-        <SourceNotice demo={demo} />
-        <QuoteStatus
-          plan={p}
-          quotes={quotes}
-          onReview={onReview}
-          confirmedTrip={true}
-          failed
-          setDemo={setDemo}
-        />
-      </>
-    );
-  const n = countGuests(p),
-    budget = n * p.budget,
-    r = data[sel],
-    desired = Object.keys(p.priorities).filter((id) => p.priorities[id] > 0);
-  const snap = r && {
-    id: crypto.randomUUID(),
-    date: p.date,
-    days: p.days,
-    count: n,
-    title: modes[sel],
-    total: r.total,
-    budget,
-    demo,
-    lines: r.lines,
-    coverage: r.coverage,
-  };
-  const mainReason = !desired.length
-    ? "本次按全员入园成本比较，已选择当前模式中满足行程的最低费用组合。"
-    : [
-        demo
-          ? "在这组演示报价中，覆盖全员入园的成本最低。"
-          : "在当前已录入的有效报价范围内，此组合的入园成本最低。",
-        "在全程预算内优先覆盖「非玩不可」项目，同等覆盖时选择较低总价。",
-        "优先覆盖更多心愿项目，在相同优先级和覆盖下选择较低总价。",
-      ][sel];
-  return (
-    <section className="results">
-      <div className="section-head">
-        <div>
-          <h2>你的购票方案</h2>
-        </div>
-        <button className="btn plain" onClick={() => setStep(1)}>
-          <RotateCcw size={15} />
-          调整行程
-        </button>
-      </div>
-      <p className="muted">
-        {p.date} 入园 · {n} 人 · {p.days} 天 · 全程预算 {money(budget)} ·{" "}
-        {quotes.filter((q) => assessQuote(q, p) === "可参与计算").length}{" "}
-        份可用报价
-      </p>
-      <SourceNotice demo={demo} />
-      {!desired.length && (
-        <div className="wish-skip">
-          <p>{noWishes}</p>
-          <button className="btn plain" onClick={() => setStep(2)}>
-            补充心愿项目 <ArrowRight size={14} />
-          </button>
-        </div>
-      )}
-      <div className="resultgrid merged">
-        {groupResults(data).map(({ result: x, indices }) => (
-          <button
-            key={indices.join("-")}
-            aria-pressed={indices.includes(sel)}
-            onClick={() =>
-              setSel(indices.includes(p.preference) ? p.preference : indices[0])
-            }
-            className={
-              "result-ticket " + (indices.includes(sel) ? "selected" : "")
-            }
-          >
-            <div className="row between">
-              <b>{indices.map((i) => modes[i]).join(" / ")}</b>
-              {indices.includes(p.preference) && (
-                <span className="tag">我的偏好</span>
-              )}
-            </div>
-            {x ? (
-              <>
-                {indices.length > 1 && <small>购买组合、总价和权益相同</small>}
-                <strong>{money(x.total)}</strong>
-                <small>
-                  人均 {money(x.total / n)}
-                  {x.total > budget
-                    ? " · 超预算 " + money(x.total - budget)
-                    : ""}
-                </small>
-                <i
-                  style={{
-                    width:
-                      (x.total /
-                        Math.max(
-                          1,
-                          ...data.filter(Boolean).map((v) => v.total),
-                        )) *
-                        100 +
-                      "%",
-                  }}
-                />
-                <span>
-                  {x.total === data[0].total
-                    ? "与最低入园成本持平"
-                    : "比省钱方案多 " + money(x.total - data[0].total)}
-                </span>
-              </>
-            ) : (
-              <>
-                <strong>超出预算</strong>
-                <small>入园至少需 {money(data[0].total)}</small>
-              </>
-            )}
-          </button>
-        ))}
-      </div>
-      {r ? (
-        <div className="panel result-detail">
-          <div className="row between">
-            <h2>{modes[sel]} · 购买清单</h2>
-            {snap.demo && <span className="tag warm">演示数据试算</span>}
-          </div>
-          <p>
-            {mainReason}
-            {r.total > budget
-              ? " 当前超出预算 " + money(r.total - budget) + "。"
-              : ""}
-          </p>
-          {r && planInterestReason(p, r) && (
-            <p className="interest-basis">{planInterestReason(p, r)}</p>
-          )}
-          <div className="line-items">
-            {r.lines.map((l, i) => (
-              <article key={i}>
-                <div>
-                  <b>{l.name}</b>
-                  <small>
-                    {l.date} · {l.channel || "渠道待补充"} ·{" "}
-                    {l.entry ? "含入园" : "仅优速通"}
-                  </small>
-                </div>
-                <div>
-                  <b>{money(l.price * l.qty)}</b>
-                  <small>
-                    {money(l.price)} × {l.qty} 份
-                  </small>
-                </div>
-                <details>
-                  <summary>使用人、所选项目与条件</summary>
-                  {l.visitDates?.length > 1 && (
-                    <p>实际入园日：{l.visitDates.join("、")}</p>
-                  )}
-                  <p>使用人：{l.guests.join("、")}</p>
-                  {l.fixed.length > 0 && (
-                    <p>固定覆盖：{l.fixed.map(rideName).join("、")}</p>
-                  )}
-                  {l.groups.map((g, j) => (
-                    <p key={j}>
-                      第 {j + 1} 组可选 {g.limit} 项：
-                      {g.ids.map(rideName).join("、")}
-                    </p>
-                  ))}
-                  {l.selections.map((s) => (
-                    <p key={s.guest}>
-                      {s.guest}：{s.ids.map(rideName).join("、")}
-                    </p>
-                  ))}
-                  <p>
-                    {l.notes.join(" · ") ||
-                      "购买前核对购买资格、预约及退改规则。"}
-                  </p>
-                </details>
-              </article>
-            ))}
-          </div>
-          {desired.length > 0 && (
-            <div className="coverage-grid">
-              <div>
-                <h3>已获优速通覆盖</h3>
-                <p>
-                  {desired
-                    .filter((id) => r.coverage[id] > 0)
-                    .map(
-                      (id) =>
-                        rideName(id) +
-                        "（" +
-                        r.coverage[id] +
-                        "/" +
-                        n +
-                        " 人）",
-                    )
-                    .join("、") || "无"}
-                </p>
-              </div>
-              <div>
-                <h3>未购买优速通的心愿项目</h3>
-                <p>
-                  {desired
-                    .filter((id) => (r.coverage[id] || 0) < n)
-                    .map(
-                      (id) =>
-                        rideName(id) +
-                        "（" +
-                        (n - (r.coverage[id] || 0)) +
-                        " 人）",
-                    )
-                    .join("、") ||
-                    (desired.length ? "全员心愿已覆盖" : "尚未选择心愿项目")}
-                </p>
-              </div>
-            </div>
-          )}
-          <p className="notice">
-            <ShieldCheck size={17} />
-            未购买优速通并不代表不能游玩，实际体验以项目开放情况及现场安排为准。
-          </p>
-          <div className="form-actions">
-            <LinkBtn to="compare" className="plain">
-              查看或修改报价
-              <ChevronRight size={15} />
-            </LinkBtn>
-            <div className="row">
-              <button className="btn secondary" onClick={() => onSave(snap)}>
-                <Bookmark size={16} />
-                保存方案
-              </button>
-              <button
-                className="btn primary"
-                onClick={() =>
-                  downloadCard(snap).catch(() => notify("导出失败，请重试"))
-                }
-              >
-                <Download size={16} />
-                导出分享卡片
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="panel empty">
-          <h3>当前预算不足以覆盖全员入园</h3>
-          <p>
-            最低总价 {money(data[0].total)}，还差{" "}
-            {money(data[0].total - budget)}。
-          </p>
-          <button className="btn secondary" onClick={() => setStep(3)}>
-            调整预算
-          </button>
-        </div>
-      )}
-      {!demo && (
-        <QuoteStatus
-          plan={p}
-          quotes={quotes}
-          onReview={onReview}
-          confirmedTrip={true}
-          setDemo={setDemo}
-        />
-      )}
-      {p.visits > 1 && (
-        <div className="bottom-action">
-          <span>未来一年预计到访 {p.visits} 次，可和年卡成本再比一次。</span>
-          <LinkBtn to="annual" className="secondary">
-            测算年卡回本
-            <ArrowRight size={15} />
-          </LinkBtn>
-        </div>
-      )}
-    </section>
-  );
-}
 export default function Wizard({
   plan: p,
   setPlan,
@@ -569,9 +223,20 @@ export default function Wizard({
   demo,
   setDemo,
   onSave,
+  training,
   notify,
   onReview,
 }) {
+  const [asOf, setAsOf] = useState(localDay);
+  useEffect(() => {
+    const roll = () => setAsOf(localDay());
+    const timer = setInterval(roll, 30000);
+    window.addEventListener("focus", roll);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", roll);
+    };
+  }, []);
   const update = (patch) => setPlan((old) => ({ ...old, ...patch })),
     move = (s) => {
       setStep(s);
@@ -636,10 +301,25 @@ export default function Wizard({
               next={() => move(4)}
             />
           ) : (
-            <Result
-              key={JSON.stringify([demo, effectivePlan, quotes])}
+            <Results
+              key={JSON.stringify([
+                demo,
+                { ...effectivePlan, budget: undefined },
+                quotes,
+                asOf,
+              ])}
               p={effectivePlan}
-              {...{ quotes, onSave, notify, demo, setDemo, onReview }}
+              {...{
+                quotes,
+                onSave,
+                notify,
+                demo,
+                setDemo,
+                onReview,
+                update,
+                training,
+                asOf,
+              }}
               setStep={move}
             />
           )}

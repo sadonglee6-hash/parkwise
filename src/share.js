@@ -26,15 +26,17 @@ export async function downloadCard(snapshot) {
     true,
   );
   paragraph(
-    s.demo
-      ? "演示试算 · 非实时售价"
-      : "根据用户确认的实际报价计算 · 限当前有效报价",
+    s.demo === undefined
+      ? "历史来源未记录"
+      : s.demo
+        ? "演示试算 · 非实时售价"
+        : "根据用户确认的实际报价计算 · 限当前有效报价",
     24,
     false,
     "#806038",
   );
   paragraph("购买清单", 29, true);
-  for (const l of s.lines) {
+  for (const l of s.lines || []) {
     paragraph(
       l.name + "  × " + l.qty + "    " + money(l.price * l.qty),
       25,
@@ -45,7 +47,7 @@ export async function downloadCard(snapshot) {
         " · " +
         (l.channel || "渠道待补充") +
         " · " +
-        l.guests.join("、"),
+        (l.guests || []).join("、"),
       22,
     );
     for (const a of l.selections || [])
@@ -58,7 +60,7 @@ export async function downloadCard(snapshot) {
         21,
       );
   }
-  if (Object.keys(s.coverage).length) {
+  if (Object.keys(s.coverage || {}).length) {
     paragraph("心愿项目的优速通覆盖", 29, true);
     for (const [id, n] of Object.entries(s.coverage))
       paragraph(
@@ -85,7 +87,7 @@ export async function downloadCard(snapshot) {
   ctx.fillText("ParkWise", 52, 71);
   ctx.font = "23px system-ui";
   ctx.textAlign = "right";
-  ctx.fillText("北京环球购票决策助手", width - 52, 65);
+  ctx.fillText("智能决策助手 · 北京环球影城版", width - 52, 65);
   ctx.textAlign = "left";
   let y = 146;
   for (const r of rows) {

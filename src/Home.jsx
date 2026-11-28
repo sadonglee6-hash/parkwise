@@ -41,7 +41,7 @@ export default function Home({ savedCount, openSaved, begin, compare }) {
         <div className="hero-art" />
         <div className="hero-content">
           <span className="destination">
-            <MapPin size={13} /> 北京环球影城 <i /> BEIJING
+            <MapPin size={13} /> 北京环球影城版 <i /> BEIJING
           </span>
           <h1>
             怎样买票，才最适合
@@ -82,7 +82,7 @@ export default function Home({ savedCount, openSaved, begin, compare }) {
             </span>
             <h2>购票工具箱</h2>
           </div>
-          <span className="section-aside">把预算花在值得的体验上。</span>
+          <span className="section-aside">把预算花在值得的体验上！</span>
         </div>
         <div className="toolgrid">
           {tools.map((x) => (

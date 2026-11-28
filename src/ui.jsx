@@ -177,9 +177,9 @@ export function tripValid(p) {
     (p.examplePlan || p.date >= localDay()) &&
     p.date.length === 10 &&
     Object.values(p.guests).some((n) => n > 0) &&
-    Number.isInteger(p.budget) &&
-    p.budget > 0 &&
-    p.budget <= 20000 &&
+    typeof p.budget === "number" &&
+    Number.isSafeInteger(Math.round(p.budget * 100) * 12) &&
+    p.budget >= 0 &&
     Number.isInteger(p.visits) &&
     p.visits >= 1 &&
     p.visits <= 30

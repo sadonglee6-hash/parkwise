@@ -21,6 +21,7 @@ import {
   needsApproval,
 } from "./data.js";
 import QuoteStatus, { ModeSwitch, SourceNotice } from "./QuoteStatus.jsx";
+import { safeProductUrl } from "./purchase.js";
 import { rides } from "./catalog.js";
 export const rideName = (id) =>
   rides.find((r) => r.id === id)?.name.replace("™", "") || id;
@@ -90,12 +91,28 @@ function QuoteCard({ q, plan, onEdit, onDelete, onReview }) {
         <dt>心愿匹配</dt>
         <dd>
           {wishes.length
-            ? "每人最多覆盖 " + match + " 个心愿项目"
+            ? (+q.people > 1 && (q.fixed.length || q.groups.length)
+                ? q.expressPeople
+                  ? "每份 " + q.expressPeople + " 人可各选或享有至多 "
+                  : "适用人数待核实，每位可享有至多 "
+                : "每人最多覆盖 ") +
+              match +
+              " 个心愿项目"
             : "选择心愿项目后可比较"}
         </dd>
       </dl>
       <details>
         <summary>优速通与购买条件</summary>
+        {safeProductUrl(q.productUrl) && (
+          <a
+            className="textlink"
+            href={safeProductUrl(q.productUrl)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            查看商品页面 ↗
+          </a>
+        )}
         <p>固定权益：{q.fixed.map(rideName).join("、") || "无"}</p>
         {q.groups.map((g, i) => (
           <p key={i}>

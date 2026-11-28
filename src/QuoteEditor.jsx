@@ -1,3 +1,4 @@
+import { safeProductUrl } from "./purchase.js";
 import React, { useState } from "react";
 import { Plus, Trash2, Check } from "lucide-react";
 import { Field, Modal } from "./ui.jsx";
@@ -94,6 +95,10 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
     );
   function submit(e) {
     e.preventDefault();
+    if (q.productUrl?.trim() && !safeProductUrl(q.productUrl)) {
+      setError("请填写完整的 http 或 https 商品链接。");
+      return;
+    }
     if (!q.name.trim()) {
       setError("请填写商品名称。");
       return;
@@ -116,6 +121,7 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
     onSave({
       ...q,
       name: q.name.trim(),
+      productUrl: safeProductUrl(q.productUrl),
       price: q.price === "" ? "" : +q.price,
       people: q.people === "" ? "" : +q.people,
       duration: q.duration === "" ? "" : +q.duration,
@@ -250,6 +256,24 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
               onChange={(e) => set("people", e.target.value)}
             />
           </Field>
+          {+q.people > 1 && (q.fixed.length > 0 || q.groups.length > 0) && (
+            <Field
+              label="每份享有优速通的人数"
+              hint="按商品规则填写，入园人数和享有优速通的人数可以不同。"
+            >
+              <select
+                value={q.expressPeople || ""}
+                onChange={(e) => set("expressPeople", e.target.value)}
+              >
+                <option value="">待确认人数</option>
+                {Array.from({ length: Math.min(12, +q.people) }, (_, i) => (
+                  <option key={i} value={i + 1}>
+                    {i + 1} 人
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="套餐类型" status={evidence("template")}>
             <select
               value={q.template}
@@ -512,6 +536,14 @@ export default function QuoteEditor({ initial, onClose, onSave, ocr, plan }) {
                 />
               </Field>
             ))}
+            <Field label="商品页面链接（选填）">
+              <input
+                type="url"
+                placeholder="https://"
+                value={q.productUrl || ""}
+                onChange={(e) => set("productUrl", e.target.value)}
+              />
+            </Field>
             <Field label="报价采集时间（北京时间）">
               <input
                 type="datetime-local"

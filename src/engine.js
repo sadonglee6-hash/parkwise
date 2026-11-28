@@ -1,11 +1,18 @@
-import { assessQuote, dayAfter, eligibleGuest, guestTypes } from "./data.js";
+import {
+  assessQuote,
+  dayAfter,
+  eligibleGuest,
+  guestTypes,
+  countGuests,
+  localDay,
+} from "./data.js";
 
 import { useWindows } from "./ticketDates.js";
 
 // Model each person separately. A purchase assigns exactly the advertised
 // number of guests. Admission covers the validated use dates, express rights apply
 // on the first day, and a guest/attraction pair counts only once per trip.
-export function calculate(highs, plan, quotes) {
+export function prepareDecision(highs, plan, quotes, asOf = localDay()) {
   const guests = Object.entries(plan.guests).flatMap(([type, n]) =>
     Array.from({ length: n }, (_, i) => ({
       type,
@@ -15,7 +22,7 @@ export function calculate(highs, plan, quotes) {
   const dates = Array.from({ length: plan.days }, (_, i) =>
     dayAfter(plan.date, i),
   );
-  if (!guests.length || !dates.length) return [null, null, null];
+  if (!guests.length || !dates.length) return null;
   const wanted = Object.keys(plan.priorities).filter(
     (id) => plan.priorities[id] > 0,
   );
@@ -37,7 +44,7 @@ export function calculate(highs, plan, quotes) {
   };
   const terms = (vs) => vs.join(" + ");
   for (const q of quotes) {
-    if (assessQuote(q, plan) !== "可参与计算") continue;
+    if (assessQuote(q, plan, asOf) !== "可参与计算") continue;
     for (const visits of useWindows(q, dates)) {
       const day = visits[0];
       const eligible = guests
@@ -45,16 +52,24 @@ export function calculate(highs, plan, quotes) {
         .filter((i) => i >= 0);
       const unit = newVar(integers),
         assignments = [],
-        rights = [];
+        rights = [],
+        beneficiaries = [];
+      const limited =
+        +q.expressPeople > 0 &&
+        +q.expressPeople < +q.people &&
+        (q.fixed.length || q.groups.length);
       for (const i of eligible) {
         const assigned = newVar(binaries);
         assignments.push({ i, assigned });
         if (q.entry === "yes")
           for (const visit of visits) entries[visit][i].push(assigned);
+        const entitled = limited ? newVar(binaries) : assigned;
+        if (limited) constraints.push(entitled + " - " + assigned + " <= 0");
+        beneficiaries.push({ i, flag: entitled });
         for (const id of q.fixed)
           if (possible[i][id]) {
-            possible[i][id].push(assigned);
-            rights.push({ i, id, flag: assigned });
+            possible[i][id].push(entitled);
+            rights.push({ i, id, flag: entitled });
           }
         for (const group of q.groups) {
           const selectors = [];
@@ -67,7 +82,7 @@ export function calculate(highs, plan, quotes) {
             }
           if (selectors.length)
             constraints.push(
-              terms(selectors) + " - " + group.limit + " " + assigned + " <= 0",
+              terms(selectors) + " - " + group.limit + " " + entitled + " <= 0",
             );
         }
       }
@@ -79,6 +94,15 @@ export function calculate(highs, plan, quotes) {
           unit +
           " = 0",
       );
+      if (limited)
+        constraints.push(
+          terms(beneficiaries.map((b) => b.flag)) +
+            " - " +
+            q.expressPeople +
+            " " +
+            unit +
+            " = 0",
+        );
       if (q.composition) {
         for (const [type, count] of Object.entries(q.composition)) {
           const assignedType = assignments
@@ -90,12 +114,20 @@ export function calculate(highs, plan, quotes) {
             );
         }
       }
-      purchases.push({ q, unit, assignments, rights, day, visits });
+      purchases.push({
+        q,
+        unit,
+        assignments,
+        beneficiaries,
+        rights,
+        day,
+        visits,
+      });
     }
   }
   for (const day of entries)
     for (const choices of day) {
-      if (!choices.length) return [null, null, null];
+      if (!choices.length) return null;
       constraints.push(terms(choices) + " = 1");
     }
   for (const options of possible)
@@ -143,7 +175,15 @@ export function calculate(highs, plan, quotes) {
     const number = (v) => Math.round(solution.Columns[v]?.Primal || 0);
     const coverage = Object.fromEntries(wanted.map((id) => [id, new Set()]));
     const lines = [];
-    for (const { q, unit, assignments, rights, day, visits } of purchases) {
+    for (const {
+      q,
+      unit,
+      assignments,
+      beneficiaries,
+      rights,
+      day,
+      visits,
+    } of purchases) {
       const qty = number(unit);
       if (!qty) continue;
       const selection = rights.filter((x) => number(x.flag));
@@ -152,6 +192,20 @@ export function calculate(highs, plan, quotes) {
         id: q.id,
         name: q.name,
         channel: q.channel,
+        collected: q.collected || "",
+        productUrl: q.productUrl || "",
+        eligibility: q.eligibility || "",
+        reservation: q.reservation || "",
+        refund: q.refund || "",
+        saleFrom: q.saleFrom || "",
+        saleTo: q.saleTo || "",
+        priceCondition: q.priceCondition || "",
+        expressGuests:
+          q.fixed.length || q.groups.length
+            ? beneficiaries
+                .filter((a) => number(a.flag))
+                .map((a) => guests[a.i].name)
+            : [],
         fixed: q.fixed,
         groups: q.groups,
         date: dates[day],
@@ -184,20 +238,75 @@ export function calculate(highs, plan, quotes) {
     };
   }
   const cheap = solve("Minimize", costs);
-  if (!cheap) return [null, null, null];
+  if (!cheap) return null;
   const minimum = Math.round(cheap.ObjectiveValue);
-  const budget = Math.round(plan.budget * 100) * guests.length;
+  const byScore = new Map();
+  const byCap = new Map();
+
+  // For a particular attainable score its cheapest price is independent of the cap.
+  // Reuse one witness at ties so that changing the slider does not swap equivalent guests.
   function bestCoverage(cap) {
     if (cap != null && cap < minimum) return null;
-    if (!score) return cheap;
+    if (byCap.has(cap)) return byCap.get(cap);
     const extra = cap == null ? [] : [costs + " <= " + cap];
-    const best = solve("Maximize", score, extra);
-    if (!best) return null;
-    return solve("Minimize", costs, [
-      ...extra,
-      score + " >= " + Math.round(best.ObjectiveValue),
-    ]);
+    const best = score ? solve("Maximize", score, extra) : cheap;
+    const value = score ? Math.round(best.ObjectiveValue) : 0;
+    if (!byScore.has(value)) {
+      const witness = score
+        ? solve("Minimize", costs, [score + " >= " + value])
+        : cheap;
+      byScore.set(value, { value, result: unpack(witness) });
+    }
+    const point = byScore.get(value);
+    byCap.set(cap, point);
+    return point;
   }
-  const cheapest = unpack(score ? bestCoverage(minimum) : cheap);
-  return [cheapest, unpack(bestCoverage(budget)), unpack(bestCoverage(null))];
+
+  const first = bestCoverage(minimum);
+  const last = bestCoverage(null);
+  const frontier = [first];
+  function atBudget(totalCents) {
+    return [
+      first.result,
+      bestCoverage(totalCents)?.result || null,
+      last.result,
+    ];
+  }
+  // The least cost with ANY strictly better integer score is the next actual threshold.
+  // Optimizing again at that price handles several simultaneous gains and losses.
+  function advanceFrontier() {
+    const from = frontier.at(-1);
+    if (from.value === last.value) return false;
+    const nextCost = solve("Minimize", costs, [
+      score + " >= " + (from.value + 1),
+    ]);
+    if (!nextCost) throw Error("未能验证下一处预算临界点。");
+    const next = bestCoverage(Math.round(nextCost.ObjectiveValue));
+    if (next.value <= from.value) throw Error("下一处预算临界点未通过校验。");
+    frontier.push(next);
+    return true;
+  }
+  function points() {
+    return {
+      points: frontier.map(({ result }) => {
+        let core = 0,
+          ordinary = 0;
+        for (const [id, n] of Object.entries(result.coverage)) {
+          if (plan.priorities[id] === 2) core += n;
+          else ordinary += n;
+        }
+        return { total: result.total, core, ordinary };
+      }),
+      complete: frontier.at(-1).value === last.value,
+    };
+  }
+  return { atBudget, advanceFrontier, points };
+}
+
+// Compatibility entry point for V1/V2 callers.
+export function calculate(highs, plan, quotes) {
+  const model = prepareDecision(highs, plan, quotes);
+  return model
+    ? model.atBudget(Math.round(plan.budget * 100) * countGuests(plan))
+    : [null, null, null];
 }

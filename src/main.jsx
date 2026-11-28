@@ -7,8 +7,6 @@ import {
   Layers2,
   ScanLine,
   Bookmark,
-  Trash2,
-  FileDown,
   Info,
 } from "lucide-react";
 import Home from "./Home.jsx";
@@ -30,9 +28,11 @@ import {
   needsApproval,
 } from "./data.js";
 import { sources } from "./catalog.js";
-import { downloadCard } from "./share.js";
+import SavedPlans from "./SavedPlans.jsx";
+import { useSavedRecords } from "./useSavedRecords.js";
 import "./style.css";
 import "./atlas.css";
+import "./decision.css";
 const nav = [
   ["home", "首页", House],
   ["smart", "智能购票", Ticket],
@@ -52,7 +52,8 @@ function App() {
   const [plan, setPlan] = useLocal("plan", defaultPlan),
     [owned, setOwned] = useLocal("quotes", []),
     [demo, setDemo] = useLocal("demo", true),
-    [saved, setSaved] = useLocal("saved", []),
+    [saved, setSaved] = useSavedRecords(setToast),
+    [selectedRecord, setSelectedRecord] = useState(""),
     [examples, setExamples] = useLocal("ocr-examples", []),
     [session, setSession] = useLocal("ocr-session", null, "sessionStorage"),
     [review, setReview] = useState(null);
@@ -124,7 +125,7 @@ function App() {
   useEffect(() => {
     document.title =
       (nav.find((n) => n[0] === page)?.[1] || "首页") +
-      " · ParkWise 北京环球购票决策助手";
+      " · ParkWise · 智能决策助手";
   }, [page]);
   useEffect(() => {
     if (!toast) return;
@@ -208,17 +209,37 @@ function App() {
     },
     notify: setToast,
   };
+  function openSaved() {
+    setSelectedRecord("");
+    setModal("saved");
+  }
+  function replan(snapshot) {
+    const copy = snapshot.plan ? structuredClone(snapshot.plan) : defaultPlan();
+    copy.tripId = crypto.randomUUID();
+    if (snapshot.source === "example") {
+      setSession({
+        plan: copy,
+        quotes: structuredClone(snapshot.sampleQuotes || []),
+        step: 4,
+        returnPage: "smart",
+      });
+    } else {
+      setSession(null);
+      setPlan(copy);
+      setStep(snapshot.plan ? 4 : 1);
+      setDemo(snapshot.demo !== false);
+    }
+    setModal("");
+    go("smart");
+    window.scrollTo(0, 0);
+  }
   const offer = owned.find((q) => q.id === review);
   return (
     <>
       <header className="header">
         <div className="topbar">
           <Brand />
-          <span className="brand-sub">
-            北京环球
-            <wbr />
-            购票决策助手
-          </span>
+          <span className="brand-sub">智能决策助手</span>
           <nav aria-label="主导航">
             {nav.map(([to, label, Icon]) => (
               <a
@@ -231,7 +252,7 @@ function App() {
               </a>
             ))}
           </nav>
-          <button className="saved-btn" onClick={() => setModal("saved")}>
+          <button className="saved-btn" onClick={openSaved}>
             <Bookmark size={16} />
             <span>我的方案</span>
             {saved.length > 0 && <b>{saved.length}</b>}
@@ -257,15 +278,19 @@ function App() {
           begin={beginPlan}
           compare={() => setDemo(false)}
           savedCount={saved.length}
-          openSaved={() => setModal("saved")}
+          openSaved={openSaved}
         />
       ) : page === "smart" ? (
         <Wizard
           key={training ? "example" : plan.tripId || "personal"}
           {...shared}
-          onSave={(snap) => {
-            setSaved((prev) => [snap, ...prev]);
-            setToast("已保存到「我的方案」");
+          onSave={async (snap, adopt) => {
+            if (await setSaved((prev) => [snap, ...prev])) {
+              if (adopt) {
+                setSelectedRecord(snap.id);
+                setModal("saved");
+              } else setToast("已保存到「我的方案」");
+            }
           }}
         />
       ) : page === "annual" ? (
@@ -278,7 +303,7 @@ function App() {
       <footer className="footer container">
         <div>
           <Brand />
-          <span>北京环球购票决策助手</span>
+          <span>智能决策助手 · 北京环球影城版</span>
         </div>
         <div>
           <span className="independent">非官方独立工具</span>
@@ -365,7 +390,7 @@ function App() {
       {modal === "about" && (
         <Modal title="数据与说明" onClose={() => setModal("")}>
           <p>
-            ParkWise 2.1
+            ParkWise · 智能决策助手 2.2
             是独立的非官方购票决策工具。项目资料参考北京环球度假区公开说明。演示报价用于试算，实际支付金额、可用日期和权益由购买页确认。
           </p>
           <h3>官方资料</h3>
@@ -383,59 +408,19 @@ function App() {
         </Modal>
       )}
       {modal === "saved" && (
-        <Modal title="我的方案" wide onClose={() => setModal("")}>
-          {saved.length === 0 ? (
-            <div className="empty">
-              <Bookmark size={34} />
-              <h3>还没有保存的购票方案</h3>
-              <p>完成智能计算后，可以保存方案或导出分享卡片。</p>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  setModal("");
-                  go("smart");
-                }}
-              >
-                开始智能计算
-              </button>
-            </div>
-          ) : (
-            saved.map((s) => (
-              <article className="saved-item" key={s.id}>
-                <div>
-                  <small>
-                    {s.date} · {s.count} 人 · {s.days} 天
-                    {s.demo
-                      ? " · 演示试算 · 非实时售价"
-                      : " · 已确认的个人报价"}
-                  </small>
-                  <h3>
-                    {s.title} <em>{money(s.total)}</em>
-                  </h3>
-                  <p>{s.lines.map((l) => l.name + " × " + l.qty).join("、")}</p>
-                </div>
-                <div className="row">
-                  <button
-                    className="btn secondary small"
-                    onClick={() => downloadCard(s)}
-                  >
-                    <FileDown size={15} />
-                    分享卡片
-                  </button>
-                  <button
-                    className="iconbtn"
-                    aria-label={"删除" + s.title}
-                    onClick={() =>
-                      setSaved((old) => old.filter((x) => x.id !== s.id))
-                    }
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </article>
-            ))
-          )}
-        </Modal>
+        <SavedPlans
+          saved={saved}
+          setSaved={setSaved}
+          selected={selectedRecord}
+          setSelected={setSelectedRecord}
+          onReplan={replan}
+          onClose={() => setModal("")}
+          onStart={() => {
+            setModal("");
+            go("smart");
+          }}
+          notify={setToast}
+        />
       )}
       {toast && (
         <div className="toast" role="status">

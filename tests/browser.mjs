@@ -1,3 +1,4 @@
+import { checkV22 } from "./browser-v22.mjs";
 import { checkV21 } from "./browser-v21.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
@@ -426,6 +427,7 @@ try {
     fits,
     note,
   });
+  await checkV22({ page, work, btn, dialog, reset, visit, fits, note });
   for (const width of [360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     for (const route of ["home", "smart", "annual", "compare", "scan"]) {
