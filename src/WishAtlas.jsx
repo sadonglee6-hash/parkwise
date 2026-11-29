@@ -32,7 +32,7 @@ import { attractionPhotos, localPhoto } from "./attractionPhotos.js";
 const icons = [Orbit, Clapperboard, Sparkles, Camera, UsersRound, Compass];
 const priorityLabels = ["不感兴趣", "有时间就玩", "非玩不可"];
 const zones = [...new Set(atlas.map((r) => r.zone))];
-function AttractionCover({ ride, rec }) {
+export function AttractionCover({ ride, rec }) {
   const photo = attractionPhotos[ride.id];
   const preferred = localPhoto(ride.id);
   const [failed, setFailed] = useState("");

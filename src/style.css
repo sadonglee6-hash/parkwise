@@ -2461,3 +2461,12 @@ summary {
     font-size: 13px;
   }
 }
+.home-park-map{display:flex;align-items:center;gap:14px;text-decoration:none;padding:15px 19px;margin:0 0 22px;background:#ecf0e3;border:1px solid #c4ceba;border-radius:8px;color:#2c5547}.home-park-map span{display:grid;flex:1}.home-park-map strong{font:650 19px var(--serif)}.home-park-map small{color:#576a5b;margin-top:4px;font-size:13px}
+@media (min-width: 761px) and (max-width: 900px) {
+  .topbar { width: calc(100% - 32px); gap: 10px; }
+  .topbar nav { gap: 10px; }
+  .saved-btn { margin-left: 0; }
+}
+@media (max-width: 760px) {
+  .mobile-nav a { min-width: 0; flex: 1; }
+}

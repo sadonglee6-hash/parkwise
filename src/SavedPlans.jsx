@@ -186,6 +186,7 @@ export default function SavedPlans({
   setSelected,
   onClose,
   onReplan,
+  onMap,
   onStart,
   notify,
 }) {
@@ -253,6 +254,11 @@ export default function SavedPlans({
               {s.date} 起 · {s.days} 天 · {s.count} 人
             </p>
           </div>
+          {s.selectionStatus === "adopted" && (
+            <button className="btn secondary" onClick={() => onMap(s)}>
+              在地图查看此清单
+            </button>
+          )}
           {s.selectionStatus === "adopted" ? (
             <Checklist
               s={s}

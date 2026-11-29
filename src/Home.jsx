@@ -109,6 +109,14 @@ export default function Home({ savedCount, openSaved, begin, compare }) {
           ))}
         </div>
       </section>
+      <a className="home-park-map" href="#map">
+        <Compass size={23} />
+        <span>
+          <strong>智慧游园地图</strong>
+          <small>查看七大景区、心愿项目和已采用的购票权益</small>
+        </span>
+        <ArrowRight size={18} />
+      </a>
       <section className="process">
         <div className="section-head">
           <div>

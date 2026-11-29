@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Map as MapIcon,
   House,
   Ticket,
   ChartNoAxesCombined,
@@ -10,6 +11,7 @@ import {
   Info,
 } from "lucide-react";
 import Home from "./Home.jsx";
+const ParkMap = React.lazy(() => import("./ParkMap.jsx"));
 import Wizard from "./Wizard.jsx";
 import Annual from "./Annual.jsx";
 import Compare from "./Compare.jsx";
@@ -36,6 +38,7 @@ import "./decision.css";
 const nav = [
   ["home", "首页", House],
   ["smart", "智能购票", Ticket],
+  ["map", "游园地图", MapIcon],
   ["annual", "年卡回本", ChartNoAxesCombined],
   ["compare", "套餐比价", Layers2],
   ["scan", "截图识票", ScanLine],
@@ -64,7 +67,7 @@ function App() {
     !!Object.keys(plan.priorities || {}).length ||
     !!plan.tripId;
   const training =
-    Boolean(session) && ["smart", "compare", "scan"].includes(page);
+    Boolean(session) && ["smart", "compare", "scan", "map"].includes(page);
   useEffect(() => {
     if (session && !training) setSession(null);
   }, [page, training]);
@@ -115,7 +118,7 @@ function App() {
         if (old !== dest) previousPage.current = old;
         return dest;
       });
-      if (!["smart", "compare", "scan"].includes(dest)) setSession(null);
+      if (!["smart", "compare", "scan", "map"].includes(dest)) setSession(null);
       setModal("");
       window.scrollTo(0, 0);
     };
@@ -213,6 +216,27 @@ function App() {
     setSelectedRecord("");
     setModal("saved");
   }
+  function openMapRecord(s) {
+    setModal("");
+    go("map/record/" + encodeURIComponent(s.id));
+  }
+  function activateMapPlan(s) {
+    const copy = structuredClone(s.plan);
+    if (s.demo) {
+      setSession({
+        plan: copy,
+        quotes: structuredClone(s.sampleQuotes || activeQuotes([], true)),
+        step: 2,
+        returnPage: "map",
+      });
+    } else {
+      setSession(null);
+      setPlan(copy);
+      setDemo(false);
+      setStep(2);
+    }
+    setToast(s.demo ? "已切换到独立演示行程" : "已切换到这份清单的行程");
+  }
   function replan(snapshot) {
     const copy = snapshot.plan ? structuredClone(snapshot.plan) : defaultPlan();
     copy.tripId = crypto.randomUUID();
@@ -293,6 +317,26 @@ function App() {
             }
           }}
         />
+      ) : page === "map" ? (
+        <React.Suspense
+          fallback={
+            <main className="container subpage" role="status">
+              正在打开游园地图…
+            </main>
+          }
+        >
+          <ParkMap
+            plan={activePlan}
+            setPlan={shared.setPlan}
+            saved={saved}
+            training={training}
+            onActivate={activateMapPlan}
+            onOpenRecord={(id) => {
+              setSelectedRecord(id);
+              setModal("saved");
+            }}
+          />
+        </React.Suspense>
       ) : page === "annual" ? (
         <Annual plan={plan} setPlan={setPlan} />
       ) : page === "compare" ? (
@@ -390,7 +434,7 @@ function App() {
       {modal === "about" && (
         <Modal title="数据与说明" onClose={() => setModal("")}>
           <p>
-            ParkWise · 智能决策助手 2.2
+            ParkWise · 智能决策助手 2.3
             是独立的非官方购票决策工具。项目资料参考北京环球度假区公开说明。演示报价用于试算，实际支付金额、可用日期和权益由购买页确认。
           </p>
           <h3>官方资料</h3>
@@ -414,6 +458,7 @@ function App() {
           selected={selectedRecord}
           setSelected={setSelectedRecord}
           onReplan={replan}
+          onMap={openMapRecord}
           onClose={() => setModal("")}
           onStart={() => {
             setModal("");

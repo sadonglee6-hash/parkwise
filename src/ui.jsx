@@ -22,6 +22,18 @@ export function useLocal(key, initial, storage = "localStorage") {
       window[storage].setItem("pw.v1." + key, JSON.stringify(value));
     } catch {}
   }, [value, key, storage]);
+  useEffect(() => {
+    if (key !== "plan" || storage !== "localStorage") return;
+    const sync = (event) => {
+      if (event.key !== "pw.v1.plan") return;
+      try {
+        const current = localStorage.getItem("pw.v1.plan");
+        if (current) setValue(JSON.parse(current));
+      } catch {}
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [key, storage]);
   return [value, setValue];
 }
 export function go(page) {
