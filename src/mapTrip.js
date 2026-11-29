@@ -93,7 +93,19 @@ export function currentMapRecord(records, plan, training) {
     ) || null
   );
 }
-export function editMapWish(plan, id, priority) {
+export function visibleMapWishes(plan) {
+  return {
+    ...(!plan?.wishSkipped ? plan?.priorities : {}),
+    ...plan?.mapWishes,
+  };
+}
+export function editMapWish(plan, id, priority, guideOnly = false) {
+  if (guideOnly) {
+    const mapWishes = { ...plan.mapWishes };
+    if (priority == null) delete mapWishes[id];
+    else mapWishes[id] = priority;
+    return { ...plan, mapWishes };
+  }
   const priorities = { ...(plan.wishSkipped ? {} : plan.priorities || {}) };
   if (priority == null) delete priorities[id];
   else priorities[id] = priority;
@@ -165,7 +177,7 @@ export function filterMapRides(
   return atlas.filter(
     (r) =>
       (!zone || r.zone === zone) &&
-      (!type || r.type === type) &&
+      (!type || r.type === type || type === "category-" + r.officialCategory) &&
       (!onlyWishes || wishes[r.id] > 0) &&
       (!term || norm(r.name).includes(term)),
   );

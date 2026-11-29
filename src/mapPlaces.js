@@ -1,7 +1,10 @@
-// Coordinate data © OpenStreetMap contributors, ODbL 1.0. Snapshot reviewed 2026-11-29.
+import loopReference from "./coasterpedia-place.json" with { type: "json" };
+
+// OSM coordinate records © OpenStreetMap contributors, ODbL 1.0.
+// The independent Loop-Dee Doop-Dee point retains its source license in the JSON above.
 // WGS84, [latitude, longitude]. Nodes retain their coordinates. Each closed way
 // uses a representative point inside the source geometry. No queue entrances
-// have been independently identified for these 15 attractions.
+// have been independently identified for the catalogued attractions.
 export const mapPlaceSource = {
   checkedOn: "2026-11-29",
   attribution: "© OpenStreetMap contributors",
@@ -14,20 +17,6 @@ export const mapPlaceSource = {
 const osm = (object) => "https://www.openstreetmap.org/" + object;
 const officialLand = (slug) =>
   "https://www.universalbeijingresort.com/zh_CN/themelands/" + slug;
-
-// OSM labels this shared building “Fun Land” in English and names a separate
-// experience in Chinese. The operator places both rides in Super Silly Fun Land.
-// Neither the polygon nor that account resolves an individual boarding location.
-const funLand = {
-  position: [39.8535704, 116.6779192],
-  precision: "building",
-  sourceUrl: osm("way/923064768"),
-  evidenceUrls: [
-    "https://www.universalbeijingresort.com/zh_CN/itinerary/story-maker",
-    "https://coasterpedia.net/wiki/Loop-Dee-Doop-Dee",
-  ],
-  note: "两项骑乘共用超级萌乐岛馆。图钉标在馆内，具体乘坐位置待核实。",
-};
 
 export const mapPlaces = {
   potter: {
@@ -73,11 +62,15 @@ export const mapPlaces = {
     note: "图钉取自大黄蜂回旋机的设施建筑轮廓。",
   },
   panda: {
-    position: [39.8576017, 116.6777521],
-    precision: "building",
-    sourceUrl: osm("way/910452355"),
-    evidenceUrls: [osm("node/8575679030"), osm("node/10245273694")],
-    note: "两处同名骑乘标记相距约百米，均在功夫熊猫主题馆内。此处按共同馆体定位。",
+    position: [39.8575571, 116.6771865],
+    precision: "facility",
+    sourceUrl: osm("node/10245273694"),
+    footprintUrl: osm("way/910452355"),
+    evidenceUrls: [
+      osm("node/8575679030"),
+      "https://www.universalbeijingresort.com/zh_CN/map?content_type=play",
+    ],
+    note: "园方导览将神龙大侠之旅标在功夫游戏和炫转武侠以西。开放地图有两个同名点，这里采用方位相符的西侧设施点。具体登乘位置待核实。",
   },
   carousel: {
     position: [39.8571308, 116.677224],
@@ -97,13 +90,120 @@ export const mapPlaces = {
     sourceUrl: osm("node/10242568448"),
     note: "图钉取自标为「小黄人闹翻天」的项目地点。",
   },
-  swirly: { ...funLand },
-  loop: { ...funLand },
+  swirly: {
+    position: [39.8535704, 116.6779192],
+    precision: "building",
+    sourceUrl: osm("way/923064768"),
+    evidenceUrls: [officialLand("minionland")],
+    note: "这里标出超级萌乐岛所在建筑。园方把超萌漩漩涡和萌转过山车分别标注，超萌漩漩涡的独立登乘位置待核实。",
+  },
+  loop: {
+    ...loopReference,
+    precision: "facility",
+    footprintUrl: osm("way/923064768"),
+    note: "萌转过山车有独立的设施参考点，坐标取自 Coasterpedia，位于超级萌乐岛馆内。请按现场指示前往乘车入口。",
+  },
   lights: {
     position: [39.8533284, 116.6753266],
     precision: "building",
     sourceUrl: osm("way/765446324"),
     note: "图钉标在「灯光，摄像，开拍！」表演建筑内。",
+  },
+  "kungfu-games": {
+    position: [39.8573697, 116.6776344],
+    precision: "facility",
+    sourceUrl: osm("node/10245273695"),
+    note: "按主题馆内标为功夫游戏的活动设施定位。",
+  },
+  "panda-training": {
+    position: [39.8572415, 116.6786348],
+    precision: "facility",
+    sourceUrl: osm("node/8575679031"),
+    note: "按阿宝功夫训练营的活动设施定位，具体开放区域请依现场安排。",
+  },
+  "camp-jurassic": {
+    position: null,
+    precision: "area",
+    sourceUrl: "https://www.universalbeijingresort.com/zh_CN/play/zhuluojiyingde",
+    note: "园方将营地列在侏罗纪世界努布拉岛的飞龙居内。目前仅定位至景区，营地入口待核实。",
+  },
+  "raptor-encounter": {
+    position: [39.855156, 116.6778766],
+    precision: "building",
+    sourceUrl: osm("way/923050373"),
+    note: "图钉取自在开放地图中具名的奇遇迅猛龙建筑，互动地点及入场安排请以现场为准。",
+  },
+  untrainable: {
+    position: [39.8547317, 116.674604],
+    precision: "facility",
+    sourceUrl: osm("node/9690934261"),
+    note: "园方将不可驯服安排在好莱坞的环球辉煌剧院，图钉取自演出场地标记。",
+  },
+  ollivanders: {
+    position: [39.8550818, 116.6802093],
+    precision: "facility",
+    sourceUrl: osm("node/8575679028"),
+    note: "按开放地图标注的奥利凡德演出点定位。",
+  },
+  "hogwarts-conductor": {
+    position: [39.8545715, 116.6798397],
+    precision: "facility",
+    sourceUrl: osm("node/8575679035"),
+    note: "列车长在霍格莫德车站一带与游客互动，图钉取自具名的列车长项目点。",
+  },
+  "frog-choir": {
+    position: [39.8550233, 116.6806975],
+    precision: "facility",
+    sourceUrl: osm("node/8575679036"),
+    note: "按开放地图标注的青蛙合唱团演出地点定位。",
+  },
+  "triwizard-rally": {
+    position: null,
+    precision: "area",
+    sourceUrl: officialLand("harrypotter"),
+    note: "园方将动员会列在哈利·波特的魔法世界。当前开放地图中没有已核实的独立演出点。",
+  },
+  "transformers-encounter": {
+    position: [39.856605, 116.6752654],
+    precision: "facility",
+    sourceUrl: osm("node/8575679038"),
+    note: "定位到变形金刚基地内具名的传奇现场演出地点。",
+  },
+  "peach-tree": {
+    position: [39.857714, 116.6779601],
+    precision: "facility",
+    sourceUrl: osm("node/8575679037"),
+    note: "定位到功夫熊猫主题馆内的智慧仙桃树。",
+  },
+  "po-live": {
+    position: [39.8576017, 116.6777521],
+    precision: "building",
+    sourceUrl: osm("way/910452355"),
+    note: "园方描述的演出地点在阿宝功夫训练营附近。图钉仅标出所在的功夫熊猫主题馆。",
+  },
+  "sing-tour": {
+    position: [39.8532762, 116.6789852],
+    precision: "building",
+    sourceUrl: osm("way/923050394"),
+    note: "图钉位于小黄人乐园的照明剧场建筑内，实际观众入口请依剧场标识。",
+  },
+  "minion-meet": {
+    position: [39.8535704, 116.6779192],
+    precision: "building",
+    sourceUrl: osm("way/923064768"),
+    note: "按具名的小黄人见面会所在馆体定位，具体见面位置请以当日安排为准。",
+  },
+  "panda-meet": {
+    position: [39.8576017, 116.6777521],
+    precision: "building",
+    sourceUrl: osm("way/910452355"),
+    note: "见面会位于功夫熊猫盖世之地的主题馆内，图钉只表示馆体，具体会面处请依当日安排。",
+  },
+  "castle-lights": {
+    position: [39.8556005, 116.6807031],
+    precision: "building",
+    sourceUrl: osm("way/926428876"),
+    note: "图钉标在呈现灯光庆典的霍格沃茨城堡建筑，观众观看区域请依现场安排。",
   },
   waterworld: {
     position: [39.8578197, 116.6795468],
@@ -118,10 +218,10 @@ export const mapPlaces = {
 export const zonePlaces = {
   "哈利·波特的魔法世界": {
     officialName: "哈利·波特的魔法世界™",
-    position: [39.8546191, 116.6799148],
-    sourceUrl: osm("way/923064763"),
+    position: [39.8556005, 116.6807031],
+    sourceUrl: osm("way/926428876"),
     officialUrl: officialLand("harrypotter"),
-    note: "以霍格莫德车站商店为景区定位参照。",
+    note: "以霍格沃茨城堡的建筑轮廓为景区定位参照。",
   },
   变形金刚基地: {
     position: [39.856605, 116.6752654],

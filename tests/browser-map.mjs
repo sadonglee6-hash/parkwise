@@ -8,7 +8,9 @@ import {
   purchaseStorageKey,
   setTaskProgress,
 } from "../src/purchase.js";
-import { zonePlaces } from "../src/mapPlaces.js";
+import { zonePlaces, mapPlaces } from "../src/mapPlaces.js";
+import { mapExperiences } from "../src/mapExperiences.js";
+import { mappedPosition } from "../src/mapTrip.js";
 
 const output = path.resolve(process.env.PARKWISE_QA_DIR || ".qa/map");
 const site = new URL(process.env.PARKWISE_URL || "http://127.0.0.1:4185/");
@@ -344,14 +346,25 @@ async function pinch(ctx, page) {
 }
 
 async function checkListAndFilters(page, mobile) {
+  const layerButton = page.getByRole("button", { name: "图层", exact: true });
+  await layerButton.click();
+  const artLayer = page.getByLabel("景区插画和名称");
+  await artLayer.uncheck();
+  await until(
+    async () => (await page.locator(".zone-marker").count()) === 0,
+    "关闭景区牌签后应保留项目图层",
+  );
+  assert.ok((await page.locator(".ride-marker").count()) > 0);
+  await artLayer.check();
+  await layerButton.click();
   const list = page.locator(".map-list > li");
-  assert.equal(await list.count(), 15);
+  assert.equal(await list.count(), mapExperiences.length);
   const allIds = await page
     .locator(".ride-marker")
     .evaluateAll((ms) => ms.flatMap((m) => m.dataset.rides.split(" ")));
   assert.equal(
     new Set(allIds).size,
-    15,
+    Object.values(mapPlaces).filter(mappedPosition).length,
     "每个已定位项目应在独立或聚类图钉中出现",
   );
   const handle = page.locator(".sheet-handle");
@@ -363,6 +376,37 @@ async function checkListAndFilters(page, mobile) {
     assert.equal(await handle.getAttribute("aria-expanded"), "false");
   }
   const search = page.getByRole("searchbox", { name: "搜索项目名称" });
+  await search.fill("侏罗纪营地");
+  assert.equal(await list.count(), 1);
+  assert.match(await list.innerText(), /仅定位至景区/);
+  await list.getByRole("button").click();
+  assert.equal(
+    new URL(
+      await page
+        .locator(".map-detail")
+        .getByRole("link", { name: "在园方地图查看此项目" })
+        .getAttribute("href"),
+    ).searchParams.get("nid"),
+    "481",
+  );
+  await page
+    .locator(".map-detail")
+    .getByRole("heading", { name: "仅定位至景区" })
+    .waitFor();
+  await page
+    .locator(".map-detail")
+    .getByRole("button", { name: "有时间就玩", exact: true })
+    .click();
+  assert.equal(
+    await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("pw.v1.plan")).mapWishes[
+          "camp-jurassic"
+        ],
+    ),
+    1,
+  );
+  await page.getByRole("button", { name: "全园视图", exact: true }).click();
   await search.fill("禁忌之旅");
   assert.equal(await list.count(), 1);
   assert.match(await list.innerText(), /禁忌之旅/);
@@ -374,14 +418,19 @@ async function checkListAndFilters(page, mobile) {
   if (mobile)
     await page.getByRole("button", { name: "筛选", exact: true }).tap();
   await zone.selectOption("哈利·波特的魔法世界");
-  await until(async () => (await list.count()) === 2, "所属景区筛选不正确");
+  await until(
+    async () =>
+      (await list.count()) ===
+      mapExperiences.filter((x) => x.zone === "哈利·波特的魔法世界").length,
+    "所属景区筛选不正确",
+  );
   await type.selectOption("家庭过山车");
   assert.equal(await list.count(), 1);
   assert.match(await list.innerText(), /鹰马飞行/);
   await page.getByRole("button", { name: "全园视图", exact: true }).click();
   await until(
     async () =>
-      (await list.count()) === 15 &&
+      (await list.count()) === mapExperiences.length &&
       (await page.locator(".zone-marker img").count()) === 7,
     "复位未清空筛选",
   );
@@ -421,7 +470,7 @@ async function checkListAndFilters(page, mobile) {
   await detail.getByRole("button", { name: "有时间就玩", exact: true }).click();
   await page.getByRole("button", { name: "全园视图", exact: true }).click();
   await page.getByRole("button", { name: "只看心愿", exact: true }).click();
-  assert.equal(await list.count(), 2);
+  assert.equal(await list.count(), 3);
   await noOverflow(page);
 }
 
@@ -429,6 +478,16 @@ async function smartSync(page) {
   await page.locator(".map-planner-link").click();
   const atlas = page.locator(".wish-atlas");
   await atlas.waitFor();
+  await atlas.getByLabel("侏罗纪营地的游览心愿优先级").selectOption("2");
+  assert.equal(
+    await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("pw.v1.plan")).mapWishes[
+          "camp-jurassic"
+        ],
+    ),
+    2,
+  );
   await atlas
     .locator(".wish-dock")
     .getByRole("button", { name: /心愿清单/ })
@@ -534,7 +593,7 @@ try {
       console.log(
         "PASS",
         name,
-        "local OSM, seven projected anchors, 15 attractions, filters and focus, synchronized wishes, dated/person-specific plan and purchase states,",
+        "sourced geography, seven projected anchors, official play and show listings, area-only entries, filters and focus, synchronized wishes, dated/person-specific plan and purchase states,",
         mobile
           ? "touch sheet and two-finger zoom."
           : "mouse pan and zoom controls.",

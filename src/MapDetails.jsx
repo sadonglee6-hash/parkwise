@@ -1,6 +1,7 @@
 import React from "react";
 import { ArrowLeft, ExternalLink, MapPin, Star, Zap } from "lucide-react";
 import { AttractionCover } from "./WishAtlas.jsx";
+import { officialGuide, categoryName } from "./mapExperiences.js";
 import { venueLabels } from "./interests.js";
 import {
   precisionOf,
@@ -23,7 +24,7 @@ export function MapDetail({
   onBack,
   onRecord,
 }) {
-  const precision = precisionOf(place),
+  const precision = place ? precisionOf(place) : "area",
     source = place?.entrance?.sourceUrl || place?.sourceUrl;
   const statusRows = Object.entries(progressLabel).filter(
     ([k]) => rights?.[k]?.length,
@@ -37,7 +38,14 @@ export function MapDetail({
       <AttractionCover key={ride.id} ride={ride} />
       <h2>{ride.name}</h2>
       <p className="map-ride-tags">
-        {ride.type} · {venueLabels[ride.venue]} · {ride.zone}
+        {[
+          categoryName[ride.officialCategory],
+          ride.type,
+          venueLabels[ride.venue],
+          ride.zone,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </p>
       <p>{ride.description}</p>
       <div className="map-detail-line">
@@ -48,8 +56,18 @@ export function MapDetail({
         <p>
           {place?.entrance?.note ||
             place?.note ||
-            "缺少可核实的项目位置，可先查看所属景区。"}
+            "园方已列明所属景区，地图聚焦该景区。此项目的单独场地和游客入口仍待核实。"}
         </p>
+        {ride.officialMapUrl && (
+          <p>
+            <a href={ride.officialMapUrl} target="_blank" rel="noreferrer">
+              {new URL(ride.officialMapUrl).searchParams.has("nid")
+                ? "在园方地图查看此项目"
+                : "查看园方演出地图"}{" "}
+              ↗
+            </a>
+          </p>
+        )}
         {source && (
           <a href={source} target="_blank" rel="noreferrer">
             查看位置依据 <ExternalLink size={12} />
@@ -92,7 +110,11 @@ export function MapDetail({
           <Zap size={15} />
           优速通权益
         </h3>
-        {record ? (
+        {ride.guideOnly ? (
+          <p>
+            此项作为游览心愿保存。当前优速通试算使用购票图鉴里的项目，有关此体验的权益请核对实际商品。
+          </p>
+        ) : record ? (
           <>
             <p>
               {date} · {person ? person : "全体同行人"} · 共 {total} 人
@@ -121,15 +143,30 @@ export function MapDetail({
         )}
       </div>
       <div className="map-detail-line">
-        <h3>游玩限制</h3>
-        <p>{ride.height}</p>
+        <h3>{ride.officialCategory === "show" ? "演出与入场" : "游玩信息"}</h3>
+        {ride.height && <p>{ride.height}</p>}
+        {ride.officialCategory === "show" && (
+          <p>
+            {ride.scheduleNote ||
+              "演出安排随日期变化，可在园方 App 或小程序查看当天场次。"}
+          </p>
+        )}
         <div className="map-sources-inline">
           <a href={ride.source} target="_blank" rel="noreferrer">
-            官方项目资料 ↗
+            {ride.source.includes("/themelands/")
+              ? "官方景区资料 ↗"
+              : "官方项目资料 ↗"}
           </a>
-          <a href={ride.safetySource} target="_blank" rel="noreferrer">
-            官方安全说明 ↗
-          </a>
+          {ride.safetySource && (
+            <a href={ride.safetySource} target="_blank" rel="noreferrer">
+              官方安全说明 ↗
+            </a>
+          )}
+          {ride.officialCategory === "show" && (
+            <a href={officialGuide.app} target="_blank" rel="noreferrer">
+              园方 App 与小程序 ↗
+            </a>
+          )}
         </div>
       </div>
     </article>

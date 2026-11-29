@@ -4,12 +4,14 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { rides } from "../src/catalog.js";
 import { defaultPlan } from "../src/data.js";
+import { mapExperiences } from "../src/mapExperiences.js";
 import { atlas } from "../src/interests.js";
 import { mapPlaces, mapPlaceSource, zonePlaces } from "../src/mapPlaces.js";
 import {
   adoptedRecord,
   currentMapRecord,
   editMapWish,
+  visibleMapWishes,
   filterMapRides,
   mappedPosition,
   mapRights,
@@ -38,13 +40,13 @@ function contains(ring, [x, y]) {
   return inside;
 }
 
-test("15 个项目和 7 个景区都有园内 WGS84 坐标及可追溯来源", () => {
+test("全部地图条目都有来源，已定位的设施和 7 个景区位于园内", () => {
   assert.equal(rides.length, 15);
   const zones = [...new Set(rides.map((ride) => ride.zone))].sort();
   assert.equal(zones.length, 7);
   assert.deepEqual(
     Object.keys(mapPlaces).sort(),
-    rides.map((ride) => ride.id).sort(),
+    mapExperiences.map((ride) => ride.id).sort(),
   );
   assert.deepEqual(Object.keys(zonePlaces).sort(), zones);
   assert.deepEqual(Object.keys(themes).sort(), zones);
@@ -57,18 +59,32 @@ test("15 个项目和 7 个景区都有园内 WGS84 坐标及可追溯来源", (
       .map((f) => [f.properties.osm, ringOf(f)]),
   );
   for (const [name, place] of Object.entries({ ...mapPlaces, ...zonePlaces })) {
+    if (place.precision === "area") {
+      assert.equal(place.position, null);
+      assert.equal(mappedPosition(place), null);
+      assert.equal(
+        new URL(place.sourceUrl).hostname,
+        "www.universalbeijingresort.com",
+      );
+      continue;
+    }
     const [lat, lng] = place.position;
     assert.ok(
       contains(boundary, [lng, lat]),
       name + " 的点位应落在 OSM 度假区标注范围内",
     );
-    assert.match(
-      place.sourceUrl,
-      /^https:\/\/www\.openstreetmap\.org\/(node|way)\/\d+$/,
-      name,
-    );
+    if (name === "loop")
+      assert.equal(new URL(place.sourceUrl).hostname, "coasterpedia.net");
+    else
+      assert.match(
+        place.sourceUrl,
+        /^https:\/\/www\.openstreetmap\.org\/(node|way)\/\d+$/,
+        name,
+      );
     assert.ok(place.note, name);
-    const sourceRing = polygons.get(new URL(place.sourceUrl).pathname.slice(1));
+    const sourceRing = polygons.get(
+      new URL(place.footprintUrl || place.sourceUrl).pathname.slice(1),
+    );
     if (sourceRing)
       assert.ok(
         contains(sourceRing, [lng, lat]),
@@ -90,13 +106,14 @@ test("15 个项目和 7 个景区都有园内 WGS84 坐标及可追溯来源", (
 
 test("同馆项目保留两个身份；设施、建筑、区域与入口精度分开", () => {
   assert.equal(precisionOf(mapPlaces.swirly), "building");
-  assert.equal(precisionOf(mapPlaces.loop), "building");
-  assert.deepEqual(
+  assert.equal(precisionOf(mapPlaces.loop), "facility");
+  assert.notDeepEqual(
     mappedPosition(mapPlaces.swirly),
     mappedPosition(mapPlaces.loop),
   );
-  assert.equal(mapPlaces.swirly.sourceUrl, mapPlaces.loop.sourceUrl);
-  assert.equal(precisionOf(mapPlaces.panda), "building");
+  assert.equal(mapPlaces.swirly.sourceUrl, mapPlaces.loop.footprintUrl);
+  assert.match(zonePlaces["哈利·波特的魔法世界"].sourceUrl, /way\/926428876$/);
+  assert.equal(precisionOf(mapPlaces.panda), "facility");
   assert.ok(mapPlaces.panda.evidenceUrls.length >= 2);
   assert.equal(precisionOf(mapPlaces.carousel), "facility");
   for (const place of Object.values(mapPlaces)) {
@@ -482,4 +499,47 @@ test("心愿、景区、类型和项目名称支持组合筛选，忽略常见�
   assert.deepEqual(query({ q: "变形金刚火种源争夺战" }), ["allspark"]);
   assert.deepEqual(query({ q: "哈利™波特" }), ["potter"]);
   assert.deepEqual(query({ q: "不存在的项目" }), []);
+});
+
+test("官网地图玩乐目录与演出分类，导览心愿独立保存", () => {
+  const expectedPlay = [
+    "potter",
+    "hippogriff",
+    "jurassic",
+    "flyers",
+    "allspark",
+    "decepticoaster",
+    "bumblebee",
+    "panda",
+    "carousel",
+    "lanterns",
+    "minions",
+    "swirly",
+    "loop",
+    "camp-jurassic",
+    "raptor-encounter",
+    "kungfu-games",
+    "panda-training",
+  ].sort();
+  assert.deepEqual(
+    filterMapRides(mapExperiences, { type: "category-play" })
+      .map((x) => x.id)
+      .sort(),
+    expectedPlay,
+  );
+  assert.ok(
+    filterMapRides(mapExperiences, {
+      zone: "好莱坞",
+      type: "category-show",
+    }).some((x) => x.name === "不可驯服"),
+  );
+  const p = { priorities: { potter: 2 }, wishSkipped: true };
+  const updated = editMapWish(p, "camp-jurassic", 1, true);
+  assert.deepEqual(p.priorities, updated.priorities);
+  assert.equal(updated.wishSkipped, true);
+  assert.deepEqual(visibleMapWishes(updated), { "camp-jurassic": 1 });
+  assert.deepEqual(
+    visibleMapWishes(editMapWish(updated, "camp-jurassic", null, true)),
+    {},
+  );
 });

@@ -28,6 +28,7 @@ import {
   recommendations,
   visibleAttractions,
 } from "./interests.js";
+import { officialMapExtras } from "./officialMapExtras.js";
 import { attractionPhotos, localPhoto } from "./attractionPhotos.js";
 const icons = [Orbit, Clapperboard, Sparkles, Camera, UsersRound, Compass];
 const priorityLabels = ["不感兴趣", "有时间就玩", "非玩不可"];
@@ -87,6 +88,7 @@ export default function WishAtlas({ p, update, back, next }) {
     [chosen, p.guests, priorities],
   );
   const suggested = new Map(recs.map((x) => [x.ride.id, x]));
+  const guideWishes = officialMapExtras.filter(ride => p.mapWishes?.[ride.id] > 0);
   const wishes = atlas.filter((r) => priorities[r.id] > 0);
   const visible = visibleAttractions(filter, zone, priorities, recs);
   function scrollList() {
@@ -216,6 +218,37 @@ export default function WishAtlas({ p, update, back, next }) {
           暂时跳过心愿选择，只算入园成本 <ArrowRight size={14} />
         </button>
       </div>
+      {guideWishes.length > 0 && (
+        <section className="panel guide-wishes">
+          <h2>地图中的游览心愿</h2>
+          <p>
+            以下 {guideWishes.length}{" "}
+            项已随行程保存。优速通费用按购票图鉴和已确认的报价计算。
+          </p>
+          <ul>
+            {guideWishes.map((ride) => (
+              <li key={ride.id}>
+                <a href={"#map/place/" + ride.id}>{ride.name}</a>
+                <select
+                  aria-label={ride.name + "的游览心愿优先级"}
+                  value={p.mapWishes[ride.id]}
+                  onChange={(event) => {
+                    const value = Number(event.target.value),
+                      mapWishes = { ...p.mapWishes };
+                    if (value === 0) delete mapWishes[ride.id];
+                    else mapWishes[ride.id] = value;
+                    update({ mapWishes });
+                  }}
+                >
+                  <option value="2">非玩不可</option>
+                  <option value="1">有时间就玩</option>
+                  <option value="0">移除心愿</option>
+                </select>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="atlas-heading">
         <div>
           <h2 tabIndex="-1" ref={heading}>
@@ -274,8 +307,12 @@ export default function WishAtlas({ p, update, back, next }) {
       </div>
       <div className="photo-mode">
         <div>
-          <strong><Camera size={16} /> 实景照片图鉴</strong>
-          <p>每个项目均附真实照片来源。已导入的实景照片优先显示；未导入时保留原创插画。项目、入口与景区实景分别标注。</p>
+          <strong>
+            <Camera size={16} /> 实景照片图鉴
+          </strong>
+          <p>
+            每个项目均附真实照片来源。已导入的实景照片优先显示；未导入时保留原创插画。项目、入口与景区实景分别标注。
+          </p>
         </div>
         <span className="photo-mode-label">实景资料 · 可追溯</span>
       </div>

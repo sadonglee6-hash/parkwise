@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import ParkMapCanvas from "./ParkMapCanvas.jsx";
 import { MapDetail } from "./MapDetails.jsx";
-import { atlas } from "./interests.js";
+import { mapExperiences, officialGuide } from "./mapExperiences.js";
 import { mapPlaces, zonePlaces } from "./mapPlaces.js";
 import {
   themes,
@@ -28,13 +28,17 @@ import {
   editMapWish,
   mapRights,
   filterMapRides,
+  mappedPosition,
+  visibleMapWishes,
 } from "./mapTrip.js";
 import { tripConfirmed, countGuests } from "./data.js";
 import "./park-map.css";
 
-const empty = {};
 const allFilters = { q: "", zone: "", type: "", onlyWishes: false };
-const types = [...new Set(atlas.map((r) => r.type))];
+const types = [...new Set(mapExperiences.map((r) => r.type))];
+const officialPlayCount = mapExperiences.filter(
+  (ride) => ride.officialCategory === "play",
+).length;
 const base = import.meta.env.BASE_URL;
 function readLink() {
   const [, kind, value] = location.hash.slice(1).split("/");
@@ -103,13 +107,8 @@ export default function ParkMap({
   const editable =
     !record ||
     (sameTrip(plan, record) && Boolean(record.demo) === Boolean(training));
-  const priorities = editable
-    ? plan.wishSkipped
-      ? empty
-      : plan.priorities || empty
-    : record?.plan?.wishSkipped
-      ? empty
-      : record?.plan?.priorities || empty;
+  const wishPlan = editable ? plan : record?.plan;
+  const priorities = useMemo(() => visibleMapWishes(wishPlan), [wishPlan]);
   const itin = record?.itinerary,
     dates = itin?.dates || [],
     date = dates.includes(pickedDay) ? pickedDay : dates[0] || "",
@@ -121,10 +120,10 @@ export default function ParkMap({
     [record, date, guestId],
   );
   const items = useMemo(
-    () => filterMapRides(atlas, f, priorities),
+    () => filterMapRides(mapExperiences, f, priorities),
     [f, priorities],
   );
-  const detail = atlas.find((r) => r.id === selected);
+  const detail = mapExperiences.find((r) => r.id === selected);
   function top() {
     if (panelScroll.current) panelScroll.current.scrollTop = 0;
   }
@@ -166,7 +165,7 @@ export default function ParkMap({
         clearDetail();
         setView({ kind: "all" });
       }
-      if (kind === "place" && atlas.some((r) => r.id === value)) {
+      if (kind === "place" && mapExperiences.some((r) => r.id === value)) {
         setF(allFilters);
         openRide(value);
       }
@@ -229,11 +228,24 @@ export default function ParkMap({
       <div className="map-page-head">
         <div>
           <h1>智慧游园地图</h1>
-          <p>北京环球影城 · 七大景区 · {atlas.length} 个游玩项目</p>
+          <p>
+            北京环球影城 · 七大景区 · 收录 {officialPlayCount} 项玩乐和{" "}
+            {mapExperiences.length - officialPlayCount} 项演出
+          </p>
         </div>
-        <a className="map-planner-link" href="#smart">
-          智能购票 <ArrowUpRight size={15} />
-        </a>
+        <div className="map-head-actions">
+          <a
+            className="map-guide-link"
+            href={officialGuide.map}
+            target="_blank"
+            rel="noreferrer"
+          >
+            园方全景地图 <ArrowUpRight size={14} />
+          </a>
+          <a className="map-planner-link" href="#smart">
+            智能购票 <ArrowUpRight size={14} />
+          </a>
+        </div>
       </div>
       <details className="map-trip-options">
         <summary>
@@ -348,9 +360,15 @@ export default function ParkMap({
               onChange={(e) => updateFilter("type", e.target.value)}
             >
               <option value="">全部类型</option>
-              {types.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
+              <optgroup label="园方分类">
+                <option value="category-play">全部玩乐</option>
+                <option value="category-show">全部演出</option>
+              </optgroup>
+              <optgroup label="体验细分">
+                {types.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </optgroup>
             </select>
           </label>
           <button
@@ -450,7 +468,9 @@ export default function ParkMap({
                   editable,
                 }}
                 onActivate={activate}
-                onWish={(v) => setPlan((p) => editMapWish(p, detail.id, v))}
+                onWish={(v) =>
+                  setPlan((p) => editMapWish(p, detail.id, v, detail.guideOnly))
+                }
                 onRecord={() => onOpenRecord(record.id)}
                 onBack={() => {
                   clearDetail();
@@ -538,6 +558,9 @@ export default function ParkMap({
                           <b>{r.name}</b>
                           <small>
                             {r.zone} · {r.type}
+                            {!mappedPosition(mapPlaces[r.id])
+                              ? " · 仅定位至景区"
+                              : ""}
                           </small>
                         </span>
                         <em>
@@ -580,8 +603,11 @@ export default function ParkMap({
         </summary>
         <p>
           步道、建筑、水域和服务设施来自
-          OpenStreetMap。景区插画表示主题，放大地图可查看项目标记。公开资料中的设施点、建筑参考点和游客入口使用不同的精度说明。虚线沿用公开地图中的度假区范围。检票边界、项目队列入口及临时开放情况请依现场标识核对。
+          OpenStreetMap。景区牌签的引线指向景区参考点。仅核实到景区的项目可以从列表打开，地图会聚焦所属景区。公开资料中的设施点、建筑参考点和游客入口使用不同的精度说明。虚线沿用公开地图中的度假区范围。检票边界、项目队列入口及临时开放情况请依现场标识核对。
         </p>
+        <a href={officialGuide.show} target="_blank" rel="noreferrer">
+          园方演出目录 ↗
+        </a>
         <a href={base + "map/SOURCES.md"} target="_blank" rel="noreferrer">
           资料说明与更新日期 ↗
         </a>

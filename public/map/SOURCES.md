@@ -6,7 +6,7 @@
 
 - [下载整理后的 GeoJSON](./geography.geojson)
 - [下载可复现底图的 OSM XML 子集（gzip）](./osm-source.osm.gz)
-- [下载 15 个项目、7 个景区的独立位置依据（OSM XML gzip）](./osm-places.osm.gz)
+- [下载项目与七大景区的 OSM 位置依据（XML gzip）](./osm-places.osm.gz)
 - [查看数据整理脚本](https://github.com/sadonglee6-hash/parkwise/blob/main/scripts/build-map-geography.py)
 - [原始 OpenStreetMap API 查询](https://api.openstreetmap.org/api/0.6/map?bbox=116.666,39.850,116.692,39.869)
 
@@ -21,13 +21,17 @@
 | 步行区域 | 从该通道沿真实共享节点选取 OSM 标注的步行网络，展示 70 段步道和 1 处步行广场。区分线型步道、明确标注的步行面、桥段及穿楼通道。数据筛除了车辆和服务道路、已标私有或受限的步道、与该网络分离的道路；无法确定步行通行许可的障碍节点不会用来传播连通性。闭合的步道环线只有在明确标注 `area=yes` 时才作为广场面。开放状态以现场为准。 |
 | 地表 | 11 个水域、56 个树林或草地面、86 个建筑面均沿 OSM 记录的节点轮廓绘制。建筑体量和主题插画用于辨认场景。 |
 | 服务设施 | 16 处洗手间、1 处自动取款机、1 处货币兑换点。已有独立标点的设施保留原始点坐标；以建筑面或设施面记录的对象取面内展示点，具体门口待核实。 |
-| 景区与项目 | 景区名称和项目内容对照[官方园区列表](https://www.universalbeijingresort.com/zh_CN/map?content_type=play&type=list)。每个项目的位置依据和游客入口精度由独立项目图层记录。 |
+| 景区与项目 | 景区名称和项目内容对照[官方园区列表](https://www.universalbeijingresort.com/zh_CN/map?content_type=play&type=list)。每个项目单列设施点、建筑参考点或仅确认的景区。景区插画锚定在所列参照物上。 |
 
 静态数据库不提供道路开放、入口排队或设施营业状态。未核实的连接不加入底图，步道也不作导航线路承诺。原创主题插画和用户个人数据分别存放；此处下载的文件只包含开放地理资料。
 
 ## 项目和景区的原始对象
 
-独立文件 `osm-places.osm.gz` 同样来自本次 OSM 快照，采用 ODbL 1.0。它含 14 个面对象及其全部节点、8 个独立引用的设施或地标点。去重后共 284 个节点。文件保留坐标、中英文名称、设施分类、版本和编辑时间，可用于复核 [项目与景区标点](https://github.com/sadonglee6-hash/parkwise/blob/main/src/mapPlaces.js)。园方资料单独链接，文件内仅收录 OSM 来源。该文件的 SHA-256 为 `75189aee0eb03cbffa19d90c6ab566a6dbbc8cce4f32e9d3fe5cd5f917e7e96d`。
+园方把玩乐和演出分别列出。项目身份及名称分别对照[官方玩乐目录](https://www.universalbeijingresort.com/zh_CN/map?content_type=play&type=list)和[官方演出目录](https://www.universalbeijingresort.com/zh_CN/map?content_type=show&type=list)。主题乐园的北向上地理底图来自公开坐标，园方导览图帮助核对项目所属景区及建筑关系。园内项目、主入口前广场、城市大道和度假区外围停车设施属于不同范围。
+
+`osm-places.osm.gz` 采用 ODbL 1.0，含 16 个面对象及其全部节点、15 个独立引用的设施或地标点。去重后共 329 个节点，保留名称、分类、版本和编辑时间。[项目与景区标点](https://github.com/sadonglee6-hash/parkwise/blob/main/src/mapPlaces.js) 可以对照原始对象复核。文件 SHA-256 为 `8b74ff3ba582e52aad6981c353e99ead24eea6c5b5546ef9ad4a0b7a7b432bac`。
+
+**萌转过山车的独立坐标。** [Coasterpedia 贡献者《Loop-Dee-Doop-Dee》，版本 488568](https://coasterpedia.net/w/index.php?title=Loop-Dee-Doop-Dee&oldid=488568) 发布设施点 `39.853525, 116.678046`。[原始坐标与署名文件](https://github.com/sadonglee6-hash/parkwise/blob/main/src/coasterpedia-place.json) 按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 单独提供，保留原数值及版本链接。该点经核对落在超级萌乐岛的 OSM 馆体内。园方[小黄人乐园说明](https://www.universalbeijingresort.com/zh_CN/themelands/minionland) 把萌转过山车和超萌漩漩涡分别列为超级萌乐岛内的体验。超萌漩漩涡目前使用建筑参考点，两项均须在馆内另寻实际登乘入口。
 
 | 项目 | OSM 对象 |
 | --- | --- |
@@ -38,17 +42,33 @@
 | 变形金刚：火种源争夺战 | way/923021469 |
 | 霸天虎过山车 | way/1120176770 |
 | 大黄蜂回旋机 | way/923050368 |
-| 功夫熊猫：神龙大侠之旅 | way/910452355（共同馆体），另含两个同名骑乘点 node/8575679030、node/10245273694 |
+| 功夫熊猫：神龙大侠之旅 | node/10245273694（西侧），另附同名点 node/8575679030 及馆体 way/910452355。园方导览中该项目位于功夫游戏和炫转武侠以西，西侧节点符合两项相对位置，东侧节点均偏东。点位仅作设施参照 |
 | 炫转武侠 | node/10245273698 |
 | 灯影传奇 | node/10245273688 |
 | 神偷奶爸小黄人闹翻天 | node/10242568448 |
-| 超萌漩漩涡、萌转过山车 | way/923064768（超级萌乐岛共用馆体） |
+| 超萌漩漩涡 | way/923064768（超级萌乐岛馆体） |
+| 萌转过山车 | 采用上文独立的 Coasterpedia 设施点，以 way/923064768 复核所在馆体 |
+| 功夫游戏 | node/10245273695 |
+| 阿宝功夫训练营 | node/8575679031 |
+| 侏罗纪营地 | [园方确认位于飞龙居内](https://www.universalbeijingresort.com/zh_CN/play/zhuluojiyingde)，尚无可复核的开放项目点，地图聚焦所属景区 |
+| 奇遇迅猛龙 | way/923050373（建筑） |
+| 不可驯服 | node/9690934261（环球辉煌剧院内的演出点） |
+| 霍格沃茨™城堡夜间魔法庆典 | way/926428876（城堡建筑，观众观看区另依园方安排） |
+| 霍格沃茨™特快列车长 | node/8575679035 |
+| 奥利凡德™ | node/8575679028 |
+| 青蛙合唱团™ | node/8575679036 |
+| 三强争霸赛动员会™ | [园方确认所属景区](https://www.universalbeijingresort.com/zh_CN/themelands/harrypotter)，尚无可复核的开放演出点 |
+| 变形金刚：传奇现场 | node/8575679038 |
+| 智慧仙桃树 | node/8575679037 |
+| 阿宝欢乐现场、功夫熊猫见面会 | way/910452355（共同主题馆体），各自入场或会面位置依当日安排 |
+| 欢乐好声音巡演 | way/923050394（照明剧场建筑） |
+| 小黄人见面会 | way/923064768（超级萌乐岛馆体） |
 | 灯光，摄像，开拍！ | way/765446324 |
 | 未来水世界特技表演 | way/1120176779 |
 
 | 景区 | 聚焦参照的 OSM 对象 |
 | --- | --- |
-| 哈利·波特的魔法世界™ | way/923064763 |
+| 哈利·波特的魔法世界™ | way/926428876（霍格沃茨城堡） |
 | 变形金刚基地 | node/8575679038 |
 | 侏罗纪世界努布拉岛 | node/8575679021 |
 | 功夫熊猫盖世之地 | way/1120176778 |
@@ -64,7 +84,7 @@
 python3 scripts/build-map-geography.py
 ```
 
-使用已安装的 Node.js 和 Python 3 可离线复核全部项目与景区。脚本会核对直接引用点的经纬度、面对象的完整节点链、图钉是否落在来源轮廓内，以及补充引用的 OSM 对象。
+使用已安装的 Node.js 和 Python 3 可离线复核全部项目与景区。脚本核对直接引用点的经纬度、面对象的完整节点链、图钉是否落在来源轮廓内、仅确认景区的记录是否留空坐标，以及补充引用的 OSM 对象。萌转过山车坐标会对照独立许可的来源文件，并在馆体范围内校验。
 
 ```sh
 python3 scripts/build-map-geography.py --verify-places public/map/osm-places.osm.gz

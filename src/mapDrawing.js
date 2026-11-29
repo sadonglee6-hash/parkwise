@@ -1,4 +1,5 @@
 import L from "leaflet";
+import { mapPlaces } from "./mapPlaces.js";
 import {
   themes,
   priorityLabel,
@@ -71,19 +72,19 @@ const styles = {
     fillOpacity: 0.55,
   },
   vegetation: {
-    color: "#a0ad87",
+    color: "#8da47f",
     weight: 0.75,
     fillColor: "url(#pw-map-grove)",
     fillOpacity: 1,
   },
   water: {
-    color: "#82a49b",
+    color: "#5f9299",
     weight: 1.1,
     fillColor: "url(#pw-map-water)",
     fillOpacity: 1,
   },
   building: {
-    color: "#a9987f",
+    color: "#a89778",
     weight: 0.9,
     fillColor: "url(#pw-map-roof)",
     fillOpacity: 0.96,
@@ -94,10 +95,20 @@ function texture(map) {
   if (!svg) return;
   const defs = document.createElementNS(svgNS, "defs");
   defs.innerHTML =
-    '<pattern id="pw-map-grove" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#cbcfac"/><path d="m1 9 2-3 2 3m4-6 1-2 2 2" fill="none" stroke="#a1ae88" stroke-width=".7"/><circle cx="10" cy="11" r="1.1" fill="#b9c298"/></pattern><pattern id="pw-map-water" width="23" height="12" patternUnits="userSpaceOnUse"><rect width="23" height="12" fill="#a6c8bd"/><path d="M1 3q4 1.2 8 0m3 6q4-1 8 0" stroke="#d1e0cb" stroke-width=".8" fill="none"/></pattern><pattern id="pw-map-roof" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#dfd0b5"/><path d="m0 5 5-5" stroke="#cbbb9e" stroke-width=".5"/></pattern>';
+    '<pattern id="pw-map-grove" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#c0cba9"/><path d="m1 9 2-3 2 3m4-6 1-2 2 2" fill="none" stroke="#90a67b" stroke-width=".7"/><circle cx="10" cy="11" r="1.1" fill="#afbf96"/></pattern><pattern id="pw-map-water" width="23" height="12" patternUnits="userSpaceOnUse"><rect width="23" height="12" fill="#90bdbe"/><path d="M1 3q4 1.2 8 0m3 6q4-1 8 0" stroke="#cbe0d5" stroke-width=".8" fill="none"/></pattern><pattern id="pw-map-roof" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#e3d6bb"/><path d="m0 5 5-5" stroke="#cbbb9e" stroke-width=".5"/></pattern>';
   svg.insertBefore(defs, svg.firstChild);
 }
-export function drawGeography(map, geo) {
+export function drawGeography(map, geo, experiences = []) {
+  // Only tint a venue when its real footprint matches the mapped source object.
+  const venueThemes = new Map();
+  for (const ride of experiences) {
+    const place = mapPlaces[ride.id];
+    const source = place?.sourceUrl?.match(
+      /openstreetmap\.org\/(way\/\d+)\/?$/,
+    )?.[1];
+    if (source && mappedPosition(place) && themes[ride.zone])
+      venueThemes.set(source, themes[ride.zone]);
+  }
   const renderer = L.svg({ pane: "mapGround", padding: 0.4 }).addTo(map),
     group = L.layerGroup().addTo(map);
   texture(map);
@@ -112,10 +123,23 @@ export function drawGeography(map, geo) {
   for (const kind of ["boundary", "vegetation", "water", "building"])
     path(
       fs.filter((f) => f.properties.kind === kind),
-      (f) =>
-        kind === "vegetation" && f.properties.vegetationType === "grass"
-          ? { ...styles.vegetation, fillColor: "#e0dfbe", color: "#c5c69f" }
-          : styles[kind],
+      ({ properties }) => {
+        if (kind === "vegetation" && properties.vegetationType === "grass")
+          return {
+            ...styles.vegetation,
+            fillColor: "#d4d9b5",
+            color: "#bdc49e",
+          };
+        const theme = kind === "building" && venueThemes.get(properties.osm);
+        return theme
+          ? {
+              ...styles.building,
+              color: theme.color,
+              fillColor: theme.wash,
+              weight: 1.5,
+            }
+          : styles[kind];
+      },
     );
   const roads = fs.filter((f) => f.properties.kind === "path");
   const plazas = roads.filter((f) => f.geometry.type.includes("Polygon"));
@@ -189,22 +213,26 @@ function outside(r, w, h) {
 }
 // Only the printed illustration may be displaced. The fine leader ends on its real anchor.
 function zoneOffset(p, width, height, taken, size) {
-  const options = [
-    [0, -7],
-    [0, height + 8],
-    [-width * 0.55, 0],
-    [width * 0.55, 0],
-    [-width * 0.55, height * 0.75],
-    [width * 0.55, height * 0.75],
-    [0, -height * 0.55],
-    [0, height * 1.55],
-    [-width, 0],
-    [width, 0],
-  ];
+  // Try nearby integer offsets as well as the natural position above the
+  // anchor. Long land names can otherwise cover adjacent rides on a phone.
+  const options = [[0, -7]];
+  const reachX = Math.min(width, 95),
+    reachY = Math.max(75, height * 2);
+  for (let dy = -reachY; dy <= reachY + height; dy += 13) {
+    for (let dx = -reachX; dx <= reachX; dx += 13) options.push([dx, dy]);
+  }
   let best,
     score = Infinity;
   for (const [dx, dy] of options) {
     const box = insideBox(p.add([dx, dy]), width, height);
+    // Always keep the land's dotted anchor outside the plaque.
+    if (
+      p.x > box.l - 3 &&
+      p.x < box.r + 3 &&
+      p.y > box.t - 3 &&
+      p.y < box.b + 3
+    )
+      continue;
     const cost =
       taken.reduce((s, r) => s + overlap(box, r), 0) +
       outside(box, size.x, size.y) * Math.max(width, height) * 5 +
@@ -216,15 +244,61 @@ function zoneOffset(p, width, height, taken, size) {
   }
   return best;
 }
-function setMarkerText(m, text, direction = "right") {
-  m.bindTooltip(text, {
-    permanent: true,
-    direction,
-    offset: direction === "right" ? [7, 0] : [-7, 0],
-    className: "pw-point-name",
-    opacity: 1,
-    interactive: false,
-  });
+// Place names are part of the marker button. Reserve space for points, controls
+// and previously placed text, so labels stay clickable and retain their anchor.
+function placeNames(map, group, marker, names, p, reserved, size) {
+  const label = el("span", "map-place-name");
+  label.setAttribute("aria-hidden", "true");
+  for (const name of names) label.append(el("span", "", name));
+  const markerNode = marker.getElement();
+  markerNode.append(label);
+  const width = label.offsetWidth,
+    height = label.offsetHeight,
+    anchor = marker.options.icon.options.iconAnchor,
+    near = anchor[0] + 7;
+  const candidates = [];
+  for (const gap of [near, near + 13, near + (size.x < 520 ? 20 : 32)]) {
+    candidates.push(
+      [gap, -height / 2],
+      [-width - gap, -height / 2],
+      [-width / 2, -gap - height],
+      [-width / 2, gap],
+      [gap, -gap - height],
+      [-width - gap, -gap - height],
+      [gap, gap],
+      [-width - gap, gap],
+    );
+  }
+  for (const [left, top] of candidates) {
+    const box = {
+      l: p.x + left - 2,
+      t: p.y + top - 2,
+      r: p.x + left + width + 2,
+      b: p.y + top + height + 2,
+    };
+    if (
+      outside(box, size.x, size.y) ||
+      reserved.some((other) => overlap(other, box) > 0)
+    )
+      continue;
+    label.style.left = anchor[0] + left + "px";
+    label.style.top = anchor[1] + top + "px";
+    reserved.push(box);
+    const edge = L.point(
+      Math.max(box.l, Math.min(p.x, box.r)),
+      Math.max(box.t, Math.min(p.y, box.b)),
+    );
+    L.polyline([marker.getLatLng(), map.containerPointToLatLng(edge)], {
+      pane: "mapLeaders",
+      interactive: false,
+      color: "#676d54",
+      opacity: 0.7,
+      weight: 1,
+    }).addTo(group);
+    return true;
+  }
+  label.remove();
+  return false;
 }
 export function drawPlaces(map, opts) {
   const {
@@ -260,7 +334,7 @@ export function drawPlaces(map, opts) {
     points,
     relative > 2.5 ? 5 : relative > 0.8 ? 17 : 23,
   );
-  const taken = groups.map((g) => insideBox(g.xy.add([0, 11]), 24, 24)),
+  const taken = groups.map((g) => insideBox(g.xy.add([0, 16]), 34, 32)),
     reserved = [];
   const container = map.getContainer(),
     frame = container.getBoundingClientRect();
@@ -275,6 +349,7 @@ export function drawPlaces(map, opts) {
       b: r.bottom - frame.top + 3,
     });
   }
+  const gateLabels = [];
   const siteSymbols = geography.features.filter(
     (f) =>
       f.geometry.type === "Point" &&
@@ -316,64 +391,21 @@ export function drawPlaces(map, opts) {
       "facility-marker",
       "mapFacilities",
     );
-    if (isGate && relative > 0.45) setMarkerText(m, "主入口区域");
+    if (isGate)
+      gateLabels.push({ marker: m, xy: map.latLngToContainerPoint(pos) });
   }
-  for (const [name, theme] of Object.entries(themes)) {
-    const pos = zones[name]?.position;
-    if (!pos || (zone && zone !== name)) continue;
-    const p = map.latLngToContainerPoint(pos);
-    if (p.x < -90 || p.x > size.x + 90 || p.y < -90 || p.y > size.y + 90)
-      continue;
-    const illustrated = showArt && relative < 1.3,
-      width = illustrated
-        ? size.x < 520
-          ? 84
-          : 117
-        : Math.max(65, name.length * 11 + 12),
-      height = illustrated ? (size.x < 520 ? 67 : 85) : 21;
-    const { dx, dy, box } = zoneOffset(
-      p,
-      width,
-      height,
-      [...taken, ...reserved],
-      size,
-    );
-    reserved.push(box);
-    const anchor = map.containerPointToLatLng([p.x + dx, p.y + dy - 4]);
-    if (Math.abs(dx) > 3 || dy > 6)
-      L.polyline([pos, anchor], {
-        pane: "mapLeaders",
-        interactive: false,
-        color: theme.color,
-        weight: 0.85,
-        opacity: 0.62,
-      }).addTo(group);
-    const wrap = el("span", "zone-print" + (illustrated ? "" : " small"));
-    wrap.style.setProperty("--zone-color", theme.color);
-    if (illustrated) {
-      const img = el("img");
-      img.src = artUrl(theme.art);
-      img.alt = "";
-      img.draggable = false;
-      wrap.append(img);
-    }
-    wrap.append(el("span", "zone-name", name));
-    marker(
+  const existing = [...taken, ...reserved];
+  for (const gate of gateLabels)
+    placeNames(
       map,
       group,
-      pos,
-      wrap,
-      [width, height],
-      [width / 2 - dx, height - dy],
-      name + " · 聚焦景区",
-      () => onZone(name),
-      "zone-marker",
-      "mapZones",
+      gate.marker,
+      ["主入口区域"],
+      gate.xy,
+      existing,
+      size,
     );
-  }
-  const existing = groups
-    .map((g) => insideBox(g.xy.add([0, 11]), 22, 22))
-    .concat(reserved);
+  const labels = [];
   for (const g of groups) {
     const rs = g.items.map((i) => i.ride),
       r = rs[0],
@@ -425,25 +457,117 @@ export function drawPlaces(map, opts) {
       "ride-marker",
     );
     m.getElement().dataset.rides = rs.map((x) => x.id).join(" ");
-    if (single && (relative > 0.58 || chosen || items.length <= 3)) {
-      const width = Math.min(185, clean(r.name).length * 12 + 17),
-        p = g.xy;
-      for (const side of ["right", "left"]) {
-        const box = {
-          l: side === "right" ? p.x + 21 : p.x - 21 - width,
-          r: side === "right" ? p.x + 21 + width : p.x - 21,
-          t: p.y - 11,
-          b: p.y + 11,
-        };
-        if (
-          !outside(box, size.x, size.y) &&
-          !existing.some((b) => overlap(b, box) > 4)
-        ) {
-          setMarkerText(m, clean(r.name), side);
-          existing.push(box);
-          break;
-        }
-      }
+    if (relative >= -0.1 || chosen || items.length <= 3)
+      labels.push({
+        marker: m,
+        names:
+          rs.length > 2
+            ? [clean(r.name) + " 等 " + rs.length + " 项"]
+            : rs.map((ride) => clean(ride.name)),
+        xy: g.xy,
+        land: r.zone,
+        chosen,
+        priority: pri,
+        hasPass: states.length > 0,
+      });
+  }
+  // Give personal choices first pick of the available space. On a phone,
+  // dense names progressively appear as the map is enlarged or land-filtered.
+  labels.sort(
+    (a, b) =>
+      Number(b.chosen) - Number(a.chosen) ||
+      b.priority - a.priority ||
+      Number(b.hasPass) - Number(a.hasPass),
+  );
+  const writeName = (entry) =>
+    placeNames(map, group, entry.marker, entry.names, entry.xy, existing, size);
+  // Small screens need room for a few actual attractions before laying out
+  // the decorative land plaques. Prefer one readable project per land.
+  const placed = new Set(),
+    lands = new Set();
+  if (size.x < 520) {
+    for (const entry of labels) {
+      if (lands.has(entry.land) || !writeName(entry)) continue;
+      lands.add(entry.land);
+      placed.add(entry);
+      if (lands.size === 3) break;
     }
   }
+  for (const [name, theme] of Object.entries(themes)) {
+    const pos = zones[name]?.position;
+    if (!showArt || !pos || (zone && zone !== name)) continue;
+    const p = map.latLngToContainerPoint(pos);
+    if (p.x < -90 || p.x > size.x + 90 || p.y < -90 || p.y > size.y + 90)
+      continue;
+    const illustrated = showArt && relative < 1.3,
+      compact = size.x < 520;
+    const width =
+      (compact && illustrated
+        ? Math.min(name.length, 5) * 11
+        : name.length * (compact ? 11 : 13)) +
+      (illustrated ? (compact ? 36 : 50) : 13);
+    const height = illustrated ? (compact ? 30 : 39) : 22;
+    const { dx, dy, box } = zoneOffset(p, width, height, existing, size);
+    existing.push(box);
+    // A land plaque can move. Its dotted leader always meets the verified
+    // reference point, never the location at which we typeset the plaque.
+    const edge = L.point(
+      Math.max(box.l, Math.min(p.x, box.r)),
+      Math.max(box.t, Math.min(p.y, box.b)),
+    );
+    if (edge.distanceTo(p) > 3) {
+      L.polyline([pos, map.containerPointToLatLng(edge)], {
+        pane: "mapLeaders",
+        interactive: false,
+        color: theme.color,
+        weight: 1.35,
+        opacity: 0.85,
+        dashArray: "2 3",
+      }).addTo(group);
+      L.circleMarker(pos, {
+        pane: "mapLeaders",
+        radius: 2.5,
+        color: "#fff8e7",
+        weight: 1,
+        fillColor: theme.color,
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(group);
+    }
+    const wrap = el(
+      "span",
+      "zone-print" +
+        (illustrated ? "" : " small") +
+        (compact ? " compact" : ""),
+    );
+    wrap.style.setProperty("--zone-color", theme.color);
+    if (illustrated) {
+      const img = el("img");
+      img.src = artUrl(theme.art);
+      img.alt = "";
+      img.draggable = false;
+      wrap.append(img);
+    }
+    const title = el("span", "zone-name");
+    const split =
+      compact &&
+      illustrated &&
+      name.match(/^(哈利·波特|侏罗纪世界|变形金刚|功夫熊猫)(.+)$/);
+    if (split) title.append(el("span", "", split[1]), el("span", "", split[2]));
+    else title.textContent = name;
+    wrap.append(title);
+    marker(
+      map,
+      group,
+      pos,
+      wrap,
+      [width, height],
+      [width / 2 - dx, height - dy],
+      name + " · 聚焦景区",
+      () => onZone(name),
+      "zone-marker",
+      "mapZones",
+    );
+  }
+  for (const entry of labels) if (!placed.has(entry)) writeName(entry);
 }

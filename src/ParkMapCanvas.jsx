@@ -5,7 +5,7 @@ import { Compass, Maximize, Minus, Plus, Layers2 } from "lucide-react";
 import { drawGeography, drawPlaces } from "./mapDrawing.js";
 import { mappedPosition } from "./mapTrip.js";
 import { mapPlaces, zonePlaces } from "./mapPlaces.js";
-import { atlas } from "./interests.js";
+import { mapExperiences } from "./mapExperiences.js";
 
 export default function ParkMapCanvas({
   geo,
@@ -118,7 +118,7 @@ export default function ParkMapCanvas({
       });
     }
     full();
-    const clearGround = drawGeography(map, geo);
+    const clearGround = drawGeography(map, geo, mapExperiences);
     group = L.layerGroup().addTo(map);
     redraw();
     const markUser = () => {
@@ -127,7 +127,7 @@ export default function ParkMapCanvas({
     map.on("moveend zoomend", redraw);
     map.on("dragstart zoomstart", markUser);
     const focusZone = (name) => {
-      const positions = atlas
+      const positions = mapExperiences
         .filter((r) => r.zone === name)
         .map((r) => mappedPosition(mapPlaces[r.id]))
         .filter(Boolean);
@@ -149,7 +149,7 @@ export default function ParkMapCanvas({
         focusZone(v.value);
         return;
       }
-      const ride = atlas.find((r) => r.id === v.value),
+      const ride = mapExperiences.find((r) => r.id === v.value),
         pos = mappedPosition(mapPlaces[v.value]);
       if (pos) {
         atOverview = false;
@@ -235,7 +235,7 @@ export default function ParkMapCanvas({
                 checked={art}
                 onChange={(e) => setArt(e.target.checked)}
               />
-              景区示意插画
+              景区插画和名称
             </label>
             <label>
               <input
@@ -255,6 +255,14 @@ export default function ParkMapCanvas({
           rel="noreferrer"
         >
           © OpenStreetMap 贡献者 · ODbL
+        </a>
+        {" · "}
+        <a
+          href="https://coasterpedia.net/wiki/Loop-Dee-Doop-Dee"
+          target="_blank"
+          rel="noreferrer"
+        >
+          萌转点位 © Coasterpedia
         </a>
       </div>
     </div>

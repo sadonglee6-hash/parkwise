@@ -65,6 +65,7 @@ function App() {
     step > 0 ||
     !!plan.confirmedTrip ||
     !!Object.keys(plan.priorities || {}).length ||
+    Object.values(plan.mapWishes || {}).some((v) => v > 0) ||
     !!plan.tripId;
   const training =
     Boolean(session) && ["smart", "compare", "scan", "map"].includes(page);
@@ -434,7 +435,7 @@ function App() {
       {modal === "about" && (
         <Modal title="数据与说明" onClose={() => setModal("")}>
           <p>
-            ParkWise · 智能决策助手 2.3
+            ParkWise · 智能决策助手 2.3.1
             是独立的非官方购票决策工具。项目资料参考北京环球度假区公开说明。演示报价用于试算，实际支付金额、可用日期和权益由购买页确认。
           </p>
           <h3>官方资料</h3>

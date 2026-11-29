@@ -1,10 +1,18 @@
 # ParkWise · 智能决策助手
 
-北京环球影城版 · V2.3 · 把预算花在值得的体验上！
+北京环球影城版 · V2.3.1 · 把预算花在值得的体验上！
 
 [打开 ParkWise 网页](https://sadonglee6-hash.github.io/parkwise/)
 
 纯前端购票决策工具，使用 React、Vite、HiGHS WebAssembly 和 Tesseract.js。截图识别与票务求解都在浏览器中执行。发布包包含中英文 OCR 模型。
+
+## 2.3.1 官网项目与地图校订
+
+地图目录收录园方玩乐列表的 17 项以及 14 项有园方资料的演出与见面体验。可搜索名称、按园方的玩乐或演出分类筛选、打开对应的官方地图或节目资料。查看完整度假区、城市大道和抵达动线，可打开页面顶部的「园方全景地图」。场次与季节节目请以园方当天发布为准。
+
+18 项标在设施参考点、11 项仅定位到所在建筑。侏罗纪营地和三强争霸赛动员会目前只能确认到景区，选择后聚焦该区。萌转过山车的独立授权点位、城堡建筑与其他地理依据均可查阅。[地图数据与来源](public/map/SOURCES.md)
+
+新增体验可以加入游览心愿，在智能购票的心愿步骤查看与修改。购票图鉴、个人商品权益和地图导览各自有明确来源。官网地图提供高德图钉，ParkWise 以开放地理资料绘制自己的底图。[官方玩乐目录](https://www.universalbeijingresort.com/zh_CN/map?content_type=play&type=list) · [官方演出目录](https://www.universalbeijingresort.com/zh_CN/map?content_type=show&type=list)
 
 ## 2.3 智慧游园地图
 

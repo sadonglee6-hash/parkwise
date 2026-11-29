@@ -144,9 +144,27 @@ def place_evidence(nodes, ways):
     ], cwd=ROOT, capture_output=True, text=True, check=True)
     wanted = {"node": set(), "way": set()}
     for place in json.loads(result.stdout):
-        lat, lon = place["position"]
         primary = place["sourceUrl"]
-        for url in [primary, *place.get("evidenceUrls", [])]:
+        if place.get("precision") == "area":
+            if place["position"] is not None or not primary.startswith("https://www.universalbeijingresort.com/"):
+                raise ValueError("Area-only references require a park source and no coordinates")
+            continue
+        lat, lon = place["position"]
+        footprint = place.get("footprintUrl")
+        urls = list(place.get("evidenceUrls", []))
+        if primary.startswith("https://www.openstreetmap.org/"):
+            urls.append(primary)
+        else:
+            separate = json.loads((ROOT / "src" / "coasterpedia-place.json").read_text())
+            if (primary != separate["sourceUrl"] or place["position"] != separate["position"]
+                    or place.get("license") != "CC BY-SA 4.0" or not footprint):
+                raise ValueError("Review the independent coordinate source: " + primary)
+        if footprint:
+            # Keep sources separate but independently verify the node falls inside its stated building.
+            if not re.fullmatch(r"https://www[.]openstreetmap[.]org/way/[0-9]+", footprint):
+                raise ValueError("Review the mapped footprint: " + footprint)
+            urls.append(footprint)
+        for url in urls:
             match = re.fullmatch(r"https://www[.]openstreetmap[.]org/(node|way)/([0-9]+)", url)
             if not match:
                 if url == primary or "openstreetmap.org/" in url:
@@ -161,7 +179,7 @@ def place_evidence(nodes, ways):
             else:
                 ring = [[float(nodes[n].get("lon")), float(nodes[n].get("lat"))]
                         for n in refs(ways[key])]
-                if url == primary and (ring[0] != ring[-1] or not inside([lon, lat], ring)):
+                if url in {primary, footprint} and (ring[0] != ring[-1] or not inside([lon, lat], ring)):
                     raise ValueError("Catalog coordinate falls outside " + url)
     return wanted["node"], wanted["way"]
 
